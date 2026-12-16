@@ -14,12 +14,14 @@ tetris.html  ⇄  run.py  ⇄  policy.py  ⇄  dealer.exe
 需要 Python 3（推荐 3.8 或更高）和 MinGW g++（支持 C++17）。
 
 1. 编译 C++ 发块程序：双击 `build.bat`，或在本目录运行
-   `g++ -O2 -std=c++17 -o dealer.exe core/dealer.cpp`
+   `g++ -O2 -std=c++17 -o dealer.exe core/dealer.cpp core/rules.cpp`
 2. 运行 `python run.py`。浏览器会打开游戏，保留启动窗口即可游玩。游戏只连接到本机，Python 部分仅使用标准库。
 
 ## 写你们的策略
 
 发块逻辑在 `core/dealer.cpp` 的 `choosePiece` 中，目前与原示例相同：从可选块中随机选一个。修改 C++ 代码后，重新运行 `build.bat`，再重启 `run.py`。
+
+`core/rules.h` / `core/rules.cpp` 是照搬网页的游戏规则：方块形状、碰撞、SRS 旋转踢墙、硬降、锁定消行和 T-spin 判定，坐标约定与 `tetris.html` 相同。算法需要模拟落块时直接调用它们；以后若修改网页规则，这两个文件也要同步修改。
 
 `policy.py` 中的两个开关仍然有效：
 
@@ -54,4 +56,4 @@ tetris.html  ⇄  run.py  ⇄  policy.py  ⇄  dealer.exe
 
 复制整个项目文件夹，在装有 Python 3 的展示电脑上运行 `run.py`。`dealer.exe` 不在仓库中（由 `.gitignore` 排除），需要在展示电脑上用 `build.bat` 编译，或把已编译好的 `dealer.exe` 一起复制过去。`tetris.html`、`run.py`、`policy.py`、`dealer.exe` 需要在同一目录。
 
-游戏原型、Python 接口、C++ 通信框架和随机示例由 AI 辅助编写。规则资料已标在游戏源码中；提交作业时请另外注明小组实现的算法和实际使用的参考资料。
+游戏原型、Python 接口、C++ 通信框架、C++ 规则移植和随机示例由 AI 辅助编写。规则资料已标在游戏源码中；提交作业时请另外注明小组实现的算法和实际使用的参考资料。
