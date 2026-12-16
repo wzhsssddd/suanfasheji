@@ -1,4 +1,4 @@
-// dealer.cpp — C++ 发块程序（由 AI 辅助编写）
+// dealer.cpp — C++ 发块程序
 //
 // 由 policy.py 启动并常驻，通过标准输入 / 输出通信，一行请求对应一行回复：
 //
@@ -10,25 +10,21 @@
 //   请求  QUIT   结束程序
 //
 // 当前策略与原 Python 示例相同：从可选块中随机选一个（随机七袋由网页维护）。
-// 盘面已解析好但暂未使用，留给后续的发块算法。
+// 盘面已用 rules.h 解析好但暂未使用，留给后续的发块算法。
 
-#include <array>
 #include <chrono>
-#include <cstdint>
 #include <iostream>
 #include <random>
 #include <sstream>
 #include <string>
 
+#include "rules.h"
+
 namespace {
 
-constexpr int kWidth = 10;
-constexpr int kHeight = 40;  // 前 20 行为隐藏区，与 tetris.html 一致
-const std::string kTypes = "IJLOSTZ";
-
 struct Request {
-    std::string candidates;                // 可选块
-    std::array<uint16_t, kHeight> board{};  // 每行一个 10 位整数，第 x 位表示第 x 列
+    std::string candidates;  // 可选块
+    rules::Board board{};    // 盘面，格式见 rules.h
 };
 
 bool parseRequest(const std::string& line, Request& req, std::string& error) {
@@ -43,26 +39,12 @@ bool parseRequest(const std::string& line, Request& req, std::string& error) {
         return false;
     }
     for (char c : req.candidates) {
-        if (kTypes.find(c) == std::string::npos) {
+        if (rules::pieceFromChar(c) < 0) {
             error = std::string("非法的方块字母 ") + c;
             return false;
         }
     }
-    if (cells.size() != static_cast<size_t>(kWidth * kHeight)) {
-        error = "盘面应为 400 个字符，实际为 " + std::to_string(cells.size());
-        return false;
-    }
-    for (int y = 0; y < kHeight; ++y) {
-        for (int x = 0; x < kWidth; ++x) {
-            char c = cells[y * kWidth + x];
-            if (c == '#') req.board[y] |= static_cast<uint16_t>(1u << x);
-            else if (c != '.') {
-                error = std::string("盘面含有非法字符 ") + c;
-                return false;
-            }
-        }
-    }
-    return true;
+    return rules::parseBoard(cells, req.board, error);
 }
 
 // 发块策略：目前从可选块中均匀随机选择
