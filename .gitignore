@@ -1,0 +1,8 @@
+# Python 缓存
+__pycache__/
+*.pyc
+
+# C++ 编译产物（由 build.bat 生成）
+*.exe
+*.o
+dealer
