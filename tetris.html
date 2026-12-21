@@ -30,6 +30,15 @@ main{display:grid;grid-template-columns:174px auto 174px;gap:20px;width:max-cont
 @media(min-width:701px) and (max-height:650px){header{min-height:55px;padding:8px 24px}main{margin-top:10px}.keys{gap:4px}.slot{height:33px}.slot:first-child{height:42px}}
 @media(max-width:700px){:root{--cell:clamp(16px,min(5.65vw,3.0vh),26px)}header{min-height:52px;padding:8px 12px;gap:8px}h1{font-size:17px}.mode{display:none}.actions{gap:4px}.actions button{padding:5px 9px}.brand{transform:scale(.85)}main{grid-template-columns:auto minmax(79px,102px);grid-template-rows:auto 1fr;gap:8px;margin:12px auto 0}.play{grid-column:1;grid-row:1/3}.left{grid-column:2;grid-row:1}.right{grid-column:2;grid-row:2}.side{gap:7px}.panel{padding:8px;border-radius:7px}.en,.guide{display:none}.hold-view{height:35px}.score{font-size:23px;margin:4px 0 7px}.stat{padding:3px 0}.slot{height:29px}.slot:first-child{height:34px}.foot{font-size:10px}.touch{display:grid}}
 @media(pointer:coarse){.touch{display:grid}}
+.evaluation .score{color:#74d8ed;font-size:27px;margin:6px 0 10px}
+.evaluation small{font:12px Consolas,monospace;color:var(--bright)}
+.evaluation .stat{padding:4px 0}
+@media(max-width:700px){
+  .evaluation .score{font-size:19px;margin:3px 0}
+  .evaluation .stat{padding:2px 0}
+  .evaluation .stat b{font-size:12px}
+  .evaluation small{display:none}
+}
 </style>
 </head>
 <body>
@@ -37,6 +46,14 @@ main{display:grid;grid-template-columns:174px auto 174px;gap:20px;width:max-cont
 <main>
   <aside class="side left">
     <section class="panel"><div class="panel-head"><h2>暂存</h2><span class="en">HOLD</span></div><div id="hold" class="hold-view" aria-label="暂存为空"></div></section>
+    <section class="panel evaluation" aria-label="棋盘评价明细">
+      <div class="panel-head"><h2>棋盘评价</h2><span class="en">EVAL</span></div>
+      <output class="score" id="eval-total">0</output>
+      <div class="stat" title="本次消行数 × 100"><span>消行 <small id="raw-lines"></small></span><b id="eval-lines"></b></div>
+      <div class="stat" title="空洞总数 × (−150)"><span>空洞 <small id="raw-holes"></small></span><b id="eval-holes"></b></div>
+      <div class="stat" title="相邻列高度差超过 1 的部分平方求和，再乘以 −5"><span>起伏 <small id="raw-roughness"></small></span><b id="eval-roughness"></b></div>
+      <div class="stat" title="最高列高度的平方 × (−2)"><span>最高 <small id="raw-height"></small></span><b id="eval-height"></b></div>
+    </section>
     <section class="panel guide"><div class="panel-head"><h2>键位</h2><span class="en">CONTROLS</span></div><div class="keys">
       <div class="keyrow"><span>左右移动</span><span><kbd>←</kbd> <kbd>→</kbd></span></div>
       <div class="keyrow"><span>顺时针旋转</span><span><kbd>↑</kbd> <kbd>X</kbd></span></div>
@@ -140,9 +157,30 @@ function scoreClear(count,spin,level,oldCombo,wasB2B,perfect) {
   if(perfect && count) units += count===4 && wasB2B ? 3200 : [0,800,1200,1800,2000][count];
   return {points:units*level,combo,backToBack};
 }
+// 只统计消行后的已锁定格，含隐藏区。lines 为本次消行数。
+function evaluateBoard(board, lines) {
+  let holes=0, roughness=0, height=0, previous=0;
+  for(let x=0;x<WIDTH;x++){
+    let column=0;
+    for(let y=0;y<board.length;y++){
+      if(board[y][x]){
+        if(!column) column=board.length-y;
+      }else if(column) holes++;
+    }
+    if(x>0) roughness+=Math.max(0,Math.abs(column-previous)-1)**2;
+    previous=column;
+    height=Math.max(height,column);
+  }
+  const values={lines,holes,roughness,height};
+  const points={lines:100*lines,holes:-150*holes,roughness:-5*roughness,height:-2*height*height};
+  const total=Object.values(points).reduce((sum,n)=>sum+n,0);
+  return {values,points,total};
+}
+
 class Marathon {
   constructor(preview=PREVIEW_COUNT) {
     this.preview=preview; this.board=Array.from({length:HEIGHT},newRow);
+    this.evaluation=evaluateBoard(this.board,0);
     this.remaining=[]; this.next=[]; this.active=null; this.held=null; this.canHold=true;
     this.score=0; this.lines=0; this.level=1; this.combo=-1; this.backToBack=false;
     this.mode="ready"; this.notice=""; this.error=""; this.lockedCount=0;
@@ -231,6 +269,7 @@ class Marathon {
     for(const [x,y] of cells) this.board[y][x]=p.type;
     const kept=this.board.filter(row=>row.some(v=>!v)), count=HEIGHT-kept.length;
     this.board=Array.from({length:count},newRow).concat(kept);
+    this.evaluation=evaluateBoard(this.board,count);
     const perfect=count>0 && kept.every(row=>row.every(v=>!v));
     const result=scoreClear(count,spin,this.level,this.combo,this.backToBack,perfect);
     this.score+=result.points;this.combo=result.combo;this.backToBack=result.backToBack;
@@ -335,7 +374,19 @@ function panelState() {
   element("pause").textContent=mode==="paused"?"继续":"暂停";
   element("restart").disabled=["ready","confirm"].includes(mode);
 }
+let shownEvaluation=null;
+function renderEvaluation(evaluation) {
+  if(shownEvaluation===evaluation) return;
+  const signed=n=>n>0?"+"+n:String(n);
+  element("eval-total").textContent=signed(evaluation.total);
+  for(const [key,value] of Object.entries(evaluation.values)){
+    element("raw-"+key).textContent="("+value+")";
+    element("eval-"+key).textContent=signed(evaluation.points[key]);
+  }
+  shownEvaluation=evaluation;
+}
 function render() {
+  renderEvaluation(game.evaluation);
   const changed=previousMode!==game.mode;
   if(drawnBoard!==game.board || drawnPiece!==game.active || changed){
     drawBoard();drawnBoard=game.board;drawnPiece=game.active;
