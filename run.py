@@ -61,14 +61,15 @@ class GameHandler(BaseHTTPRequestHandler):
 
         legal = tuple(candidates)  # 策略可以在自己的输入副本上模拟或排序。
         try:
-            piece = policy.choose_piece(state)
+            result = policy.choose_piece(state)
+            piece = result["piece"]
             if piece not in legal:
                 raise ValueError(f"返回了 {piece!r}，当前可选块为 {', '.join(legal)}")
         except Exception as error:
             traceback.print_exc()
             self.send_json(422, {"error": f"choose_piece 出错：{error}"})
             return
-        self.send_json(200, {"piece": piece})
+        self.send_json(200, result)
 
     def log_message(self, fmt, *args):
         pass  # 每发一个块无需在终端输出一行日志。

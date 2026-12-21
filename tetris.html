@@ -39,6 +39,17 @@ main{display:grid;grid-template-columns:174px auto 174px;gap:20px;width:max-cont
   .evaluation .stat b{font-size:12px}
   .evaluation small{display:none}
 }
+.forecast-note{font-size:12px;color:var(--muted);margin:6px 0 10px}
+.prediction{display:grid;grid-template-columns:38px 1fr auto;align-items:center;padding:0 6px;height:36px;border-top:1px solid var(--edge);font:600 15px Consolas,monospace}
+.prediction .mini{justify-self:center}
+.prediction .letter{padding-left:7px}
+.prediction.chosen{background:#304229;color:var(--lime);border-radius:5px;box-shadow:inset 3px 0 var(--lime)}
+@media(max-width:700px){
+  .prediction{grid-template-columns:1fr auto;height:22px;font-size:12px;padding:0 3px}
+  .prediction .mini{display:none}
+  .prediction .letter{padding-left:3px}
+  .forecast-note{font-size:11px;margin:3px 0}
+}
 </style>
 </head>
 <body>
@@ -64,10 +75,15 @@ main{display:grid;grid-template-columns:174px auto 174px;gap:20px;width:max-cont
   </aside>
   <section class="play">
     <div class="board-wrap"><canvas id="board" width="360" height="720" aria-label="10 列、20 行的俄罗斯方块棋盘"></canvas>
-    <div class="overlay" id="overlay"><div class="preview-art" id="art" aria-hidden="true"></div><h2 id="overlay-title">单轮刁难</h2><p id="overlay-info">每次落块后重新挑选最难放的方块。消除 150 行通关。</p><button class="primary" id="primary">开始游戏</button><button class="secondary" id="secondary" hidden>返回</button></div></div>
+    <div class="overlay" id="overlay"><div class="preview-art" id="art" aria-hidden="true"></div><h2 id="overlay-title">单轮刁难</h2><p id="overlay-info">首块随机，之后挑选最难放的方块。消除 150 行通关。</p><button class="primary" id="primary">开始游戏</button><button class="secondary" id="secondary" hidden>返回</button></div></div>
     <div class="foot"><span id="status" role="status">等待开始</span><span id="event" class="event" aria-live="polite"></span></div>
   </section>
   <aside class="side right"><section class="panel"><div class="panel-head"><h2>得分</h2><span class="en">SCORE</span></div><output id="score" class="score">0</output><div class="stat">等级<b id="level">1</b></div><div class="stat">消行<b id="lines">0</b></div></section>
+  <section class="panel" id="forecast" hidden>
+    <div class="panel-head"><h2>本轮预测</h2><span class="en">BEST</span></div>
+    <p class="forecast-note" id="deal-note"></p>
+    <div id="predictions" aria-label="各方块最佳落点评分"></div>
+  </section>
   <section class="panel" id="next-panel"><div class="panel-head"><h2>接下来</h2><span class="en">NEXT</span></div><div id="next" class="next-list"></div></section></aside>
 </main>
 <div class="touch" aria-label="触屏操作"><button data-move="left" aria-label="左移">←</button><button data-move="right" aria-label="右移">→</button><button data-move="ccw" aria-label="逆时针旋转">逆转</button><button data-move="cw" aria-label="顺时针旋转">顺转</button><button data-move="soft">软降</button><button data-move="drop">硬降</button><button data-move="hold">暂存</button><button data-move="pause">暂停</button></div>
@@ -92,7 +108,7 @@ async function choosePiece(state, signal) {
   }
   const result = await reply.json();
   if (!reply.ok) throw new Error(result.error || "Python 策略调用失败");
-  return result.piece;
+  return result;
 }
 </script>
 <script id="engine">
@@ -181,6 +197,7 @@ class Marathon {
   constructor(preview=PREVIEW_COUNT) {
     this.preview=preview; this.board=Array.from({length:HEIGHT},newRow);
     this.evaluation=evaluateBoard(this.board,0);
+    this.lastDeal=null;
     this.remaining=[]; this.next=[]; this.active=null; this.held=null; this.canHold=true;
     this.score=0; this.lines=0; this.level=1; this.combo=-1; this.backToBack=false;
     this.mode="ready"; this.notice=""; this.error=""; this.lockedCount=0;
@@ -190,6 +207,7 @@ class Marathon {
   snapshot() {
     return {
       board:this.board.map(row=>row.slice()),width:WIDTH,hiddenRows:HIDDEN,visibleRows:VISIBLE,
+      opening:this.lastDeal===null,
       remainingBag:this.remaining.slice(),next:this.next.slice(),active:this.active?{...this.active}:null,
       hold:this.held,canHold:this.canHold,score:this.score,level:this.level,lines:this.lines,
       combo:this.combo,backToBack:this.backToBack
@@ -197,10 +215,12 @@ class Marathon {
   }
   async draw() {
     if(!USE_SEVEN_BAG || !this.remaining.length) this.remaining=TYPES.slice();
-    const type=await choosePiece(this.snapshot(),this.requests.signal);
+    const state=this.snapshot();
+    const {piece:type,scores}=await choosePiece(state,this.requests.signal);
     const index=this.remaining.indexOf(type);
     if(index<0) throw new Error("策略必须返回 remainingBag 内的一个方块字母");
     this.remaining.splice(index,1);
+    this.lastDeal={piece:type,scores,opening:state.opening};
     return type;
   }
   start() {this.mode="playing";this.spawnNext();}
@@ -352,7 +372,7 @@ function miniature(type,unit) {
 function panelState() {
   const mode=game.mode, primary=element("primary"), secondary=element("secondary");
   const texts={
-    ready:["单轮刁难","每次落块后重新挑选最难放的方块。消除 150 行通关。","开始游戏","等待开始"],
+    ready:["单轮刁难","首块随机，之后挑选最难放的方块。消除 150 行通关。","开始游戏","等待开始"],
     playing:["","","","进行中"],
     paused:["已暂停","棋盘已暂停，随时可以继续。","继续游戏","已暂停"],
     confirm:["重新开始？","当前这一局的进度将结束。","重新开局","等待确认"],
@@ -385,7 +405,29 @@ function renderEvaluation(evaluation) {
   }
   shownEvaluation=evaluation;
 }
+let shownDeal=null;
+function renderDeal(deal) {
+  if(shownDeal===deal) return;
+  shownDeal=deal;
+  element("forecast").hidden=!deal;
+  if(!deal) return;
+  element("deal-note").textContent=(deal.opening?"随机首发":"最低分发牌")+" · "+deal.piece;
+  const rows=TYPES.map(type=>{
+    const row=document.createElement("div");
+    row.className="prediction"+(deal.piece===type?" chosen":"");
+    const letter=document.createElement("span");
+    letter.className="letter";
+    letter.textContent=type;
+    const value=document.createElement("span");
+    const score=deal.scores[type];
+    value.textContent=score===null?"必死":score>0?"+"+score:String(score);
+    row.append(miniature(type,7),letter,value);
+    return row;
+  });
+  element("predictions").replaceChildren(...rows);
+}
 function render() {
+  renderDeal(game.lastDeal);
   renderEvaluation(game.evaluation);
   const changed=previousMode!==game.mode;
   if(drawnBoard!==game.board || drawnPiece!==game.active || changed){

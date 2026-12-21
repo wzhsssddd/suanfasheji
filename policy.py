@@ -56,21 +56,27 @@ def _encode_board(board):
     return "".join("#" if cell else "." for row in board for cell in row)
 
 
-def choose_piece(state: dict) -> str:
-    """接收独立的局面快照，返回 remainingBag 中的一个字母。
+def choose_piece(state: dict) -> dict:
+    """返回选中的方块和七种方块各自的最佳落点评分。
 
     board[y][x] 为 0（空）或形状字母。x 从左往右，y 从上往下。
     前 hiddenRows 行为隐藏区，之后是玩家可见的 20 行。棋盘只含已锁定的块。
     active 是当前活动块或 None，next 是已承诺的预览序列，hold 是暂存块或 None。
     score、lines、level、combo、backToBack、canHold 也可直接读取。
     """
-    request = "DEAL " + "".join(state["remainingBag"]) + " " + _encode_board(state["board"])
+    command = "OPEN" if state.get("opening") else "DEAL"
+    request = command + " " + "".join(state["remainingBag"]) + " " + _encode_board(state["board"])
     with _lock:
         reply = _ask_dealer(request)
     status, _, detail = reply.partition(" ")
     if status != "OK":
         raise RuntimeError(f"C++ 发块程序报错：{detail}")
-    return detail
+    types = "IJLOSTZ"
+    fields = detail.split()
+    if len(fields) != 1 + len(types):
+        raise RuntimeError("缺少预测分，请运行 build.bat 重新编译并重启游戏。")
+    scores = {t: None if value == "X" else int(value) for t, value in zip(types, fields[1:])}
+    return {"piece": fields[0], "scores": scores}
 
 
 @atexit.register
