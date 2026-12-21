@@ -1,7 +1,7 @@
 """课程项目的发块接口。此文件由 AI 辅助编写。
 
 choose_piece 把网页传来的局面转发给 C++ 发块程序 dealer.exe（源码 core/dealer.cpp），
-再把它选出的方块交回网页。发块逻辑全部在 C++ 中实现，当前为随机七袋，与原示例一致。
+再把它选出的方块交回网页。发块逻辑全部在 C++ 中实现，按当前棋盘进行单轮刁难。
 """
 
 import atexit
@@ -11,9 +11,9 @@ import subprocess
 import threading
 
 # 标准模式预览五块。改为 0 后，游戏在真正需要新块时才调用 choose_piece。
-PREVIEW_COUNT = 5
+PREVIEW_COUNT = 0
 # 改为 False 后，每一步都可以从七种块中任选，允许连续发相同的块。
-USE_SEVEN_BAG = True
+USE_SEVEN_BAG = False
 
 _DEALER = Path(__file__).with_name("dealer.exe" if os.name == "nt" else "dealer")
 _lock = threading.Lock()  # run.py 是多线程服务器，同一时间只允许一个请求使用管道

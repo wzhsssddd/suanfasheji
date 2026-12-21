@@ -1,4 +1,4 @@
-# 给俄罗斯方块发块：C++ 算法 + Python 接口
+# 俄罗斯方块 · 单轮刁难
 
 发块算法用 C++ 实现，Python 负责在网页和 C++ 程序之间转发，网页负责游戏和演示：
 
@@ -14,19 +14,23 @@ tetris.html  ⇄  run.py  ⇄  policy.py  ⇄  dealer.exe
 需要 Python 3（推荐 3.8 或更高）和 MinGW g++（支持 C++17）。
 
 1. 编译 C++ 发块程序：双击 `build.bat`，或在本目录运行
-   `g++ -O2 -std=c++17 -o dealer.exe core/dealer.cpp core/rules.cpp`
+   `g++ -O2 -std=c++17 -o dealer.exe core/dealer.cpp core/rules.cpp core/reach.cpp`
 2. 运行 `python run.py`。浏览器会打开游戏，保留启动窗口即可游玩。游戏只连接到本机，Python 部分仅使用标准库。
 
-## 写你们的策略
+## 单轮刁难算法
 
-发块逻辑在 `core/dealer.cpp` 的 `choosePiece` 中，目前与原示例相同：从可选块中随机选一个。修改 C++ 代码后，重新运行 `build.bat`，再重启 `run.py`。
+1. 玩家锁定方块并消行后，网页把新棋盘交给发牌员。
+2. 对每一种候选方块，调用队友实现的 `reach::findPlacements`（`core/reach.cpp`）。BFS 从出生姿态出发，尝试左右移动、下移、快速落到底部和双向旋转。相同的四格落点只保留一次。
+3. 对每个落点复制棋盘，调用 `rules::lockPiece` 模拟锁定和消行，按[评价函数](评价函数.md)计算得分。玩家能拿到的最高分代表这个方块。出生被挡或所有落点都锁定出界时记为最低分。
+4. `core/dealer.cpp` 的 `choosePiece` 选择上述最高分最低的方块，并列时随机选一个。只模拟本次放置，不搜索下一轮。
 
-`core/rules.h` / `core/rules.cpp` 是照搬网页的游戏规则：方块形状、碰撞、SRS 旋转踢墙、硬降、锁定消行和 T-spin 判定，坐标约定与 `tetris.html` 相同。算法需要模拟落块时直接调用它们；以后若修改网页规则，这两个文件也要同步修改。
+例如空棋盘上，S 和 Z 的最佳评分都是 −158，低于其余五种方块，因此第一块只会是 S 或 Z。
 
-`policy.py` 中的两个开关仍然有效：
+BFS 使用 `core/rules.cpp` 中与网页一致的碰撞和旋转踢墙规则，假设操作时间充足，忽略自动下落和锁定计时。快速下移后仍能移动，相当于连续软降。发牌时不预测玩家使用暂存的情况。
 
-- 默认使用随机七袋和五块预览。如果要实现“玩家刚放完，我方立即根据新局面刁难他”，把 `PREVIEW_COUNT` 设为 `0`。
-- 如果还希望每步都能从七种块中任选，把 `USE_SEVEN_BAG` 设为 `False`。
+`policy.py` 默认设置 `PREVIEW_COUNT = 0`，每次需要新块时才发牌。`USE_SEVEN_BAG = False` 允许连续发相同的块。改为 `True` 可限制每袋七种各一次，袋内仍按评分选择。
+
+修改 C++ 后重新运行 `build.bat` 并重启 `run.py`。修改网页评分公式时，请同步更新 C++ 的 `evaluateBoard`。
 
 首次暂存也可能触发发块，此时已锁定的棋盘没有变化。与已有暂存块交换时不会调用策略。
 
@@ -56,4 +60,4 @@ tetris.html  ⇄  run.py  ⇄  policy.py  ⇄  dealer.exe
 
 复制整个项目文件夹，在装有 Python 3 的展示电脑上运行 `run.py`。`dealer.exe` 不在仓库中（由 `.gitignore` 排除），需要在展示电脑上用 `build.bat` 编译，或把已编译好的 `dealer.exe` 一起复制过去。`tetris.html`、`run.py`、`policy.py`、`dealer.exe` 需要在同一目录。
 
-游戏原型、Python 接口、C++ 通信框架、C++ 规则移植和随机示例由 AI 辅助编写。规则资料已标在游戏源码中；提交作业时请另外注明小组实现的算法和实际使用的参考资料。
+游戏原型、Python 接口、C++ 通信框架、C++ 规则移植和随机示例由 AI 辅助编写。单轮发牌和 C++ 评分由 AI 根据小组确定的方案接入。规则资料已标在游戏源码中；提交作业时请另外注明小组实现的算法和实际使用的参考资料。

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>俄罗斯方块 · 经典马拉松</title>
+<title>俄罗斯方块 · 单轮刁难</title>
 <style>
 :root{color-scheme:dark;--bg:#10151d;--card:#1a222e;--edge:#313e50;--muted:#a2b1c2;--bright:#eaf0f5;--lime:#c9f777;--screen:#101821;--cell:min(3.45vh,30px);font:15px/1.5 "Segoe UI","Microsoft YaHei",system-ui,sans-serif}
 *{box-sizing:border-box}
@@ -42,7 +42,7 @@ main{display:grid;grid-template-columns:174px auto 174px;gap:20px;width:max-cont
 </style>
 </head>
 <body>
-<header><span class="brand" aria-hidden="true"><i></i><i></i><i></i><i></i></span><h1>俄罗斯方块</h1><span class="mode">经典马拉松 · 150 行</span><div class="actions"><button id="pause" disabled>暂停</button><button id="restart" disabled>重新开始</button></div></header>
+<header><span class="brand" aria-hidden="true"><i></i><i></i><i></i><i></i></span><h1>俄罗斯方块</h1><span class="mode">单轮刁难 · 150 行</span><div class="actions"><button id="pause" disabled>暂停</button><button id="restart" disabled>重新开始</button></div></header>
 <main>
   <aside class="side left">
     <section class="panel"><div class="panel-head"><h2>暂存</h2><span class="en">HOLD</span></div><div id="hold" class="hold-view" aria-label="暂存为空"></div></section>
@@ -64,7 +64,7 @@ main{display:grid;grid-template-columns:174px auto 174px;gap:20px;width:max-cont
   </aside>
   <section class="play">
     <div class="board-wrap"><canvas id="board" width="360" height="720" aria-label="10 列、20 行的俄罗斯方块棋盘"></canvas>
-    <div class="overlay" id="overlay"><div class="preview-art" id="art" aria-hidden="true"></div><h2 id="overlay-title">经典马拉松</h2><p id="overlay-info">从等级 1 开始，消除 150 行通关。</p><button class="primary" id="primary">开始游戏</button><button class="secondary" id="secondary" hidden>返回</button></div></div>
+    <div class="overlay" id="overlay"><div class="preview-art" id="art" aria-hidden="true"></div><h2 id="overlay-title">单轮刁难</h2><p id="overlay-info">每次落块后重新挑选最难放的方块。消除 150 行通关。</p><button class="primary" id="primary">开始游戏</button><button class="secondary" id="secondary" hidden>返回</button></div></div>
     <div class="foot"><span id="status" role="status">等待开始</span><span id="event" class="event" aria-live="polite"></span></div>
   </section>
   <aside class="side right"><section class="panel"><div class="panel-head"><h2>得分</h2><span class="en">SCORE</span></div><output id="score" class="score">0</output><div class="stat">等级<b id="level">1</b></div><div class="stat">消行<b id="lines">0</b></div></section>
@@ -77,8 +77,8 @@ main{display:grid;grid-template-columns:174px auto 174px;gap:20px;width:max-cont
 "use strict";
 // run.py 提供策略配置；同源请求只在本机浏览器和 Python 进程之间传递。
 const settings = JSON.parse(document.getElementById("policy-settings").textContent);
-const PREVIEW_COUNT = settings.preview ?? 5;
-const USE_SEVEN_BAG = settings.sevenBag ?? true;
+const PREVIEW_COUNT = settings.preview ?? 0;
+const USE_SEVEN_BAG = settings.sevenBag ?? false;
 async function choosePiece(state, signal) {
   let reply;
   try {
@@ -352,7 +352,7 @@ function miniature(type,unit) {
 function panelState() {
   const mode=game.mode, primary=element("primary"), secondary=element("secondary");
   const texts={
-    ready:["经典马拉松","从等级 1 开始，消除 150 行通关。","开始游戏","等待开始"],
+    ready:["单轮刁难","每次落块后重新挑选最难放的方块。消除 150 行通关。","开始游戏","等待开始"],
     playing:["","","","进行中"],
     paused:["已暂停","棋盘已暂停，随时可以继续。","继续游戏","已暂停"],
     confirm:["重新开始？","当前这一局的进度将结束。","重新开局","等待确认"],

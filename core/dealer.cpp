@@ -9,16 +9,18 @@
 //         ERR <原因>
 //   请求  QUIT   结束程序
 //
-// 当前策略与原 Python 示例相同：从可选块中随机选一个（随机七袋由网页维护）。
-// 盘面已用 rules.h 解析好但暂未使用，留给后续的发块算法。
+// 只考虑当前一块，选玩家最佳落点评分最低的形状。
 
+#include <algorithm>
 #include <chrono>
+#include <cstdlib>
 #include <iostream>
+#include <limits>
 #include <random>
 #include <sstream>
 #include <string>
 
-#include "rules.h"
+#include "reach.h"
 
 namespace {
 
@@ -47,10 +49,53 @@ bool parseRequest(const std::string& line, Request& req, std::string& error) {
     return rules::parseBoard(cells, req.board, error);
 }
 
-// 发块策略：目前从可选块中均匀随机选择
+// 与网页 evaluateBoard 一致，传入消行后的棋盘和本次消行数。
+int evaluateBoard(const rules::Board& board, int lines) {
+    int holes = 0, roughness = 0, height = 0, previous = 0;
+    for (int x = 0; x < rules::kWidth; ++x) {
+        int column = 0;
+        for (int y = 0; y < rules::kHeight; ++y) {
+            if (board[y] & (1u << x)) {
+                if (column == 0) column = rules::kHeight - y;
+            } else if (column > 0) {
+                ++holes;
+            }
+        }
+        if (x > 0) {
+            int excess = std::max(0, std::abs(column - previous) - 1);
+            roughness += excess * excess;
+        }
+        height = std::max(height, column);
+        previous = column;
+    }
+    return 100 * lines - 150 * holes - 5 * roughness - 2 * height * height;
+}
+
+int bestPlacementScore(const rules::Board& board, int type) {
+    // 出生被挡或所有落点都锁定出界时，保留最低分。
+    int best = std::numeric_limits<int>::lowest();
+    for (const auto& placement : reach::findPlacements(board, type)) {
+        if (rules::lockOut(placement.pose)) continue;
+        auto next = board;
+        int lines = rules::lockPiece(next, placement.pose);
+        best = std::max(best, evaluateBoard(next, lines));
+    }
+    return best;
+}
+
 char choosePiece(const Request& req, std::mt19937& rng) {
-    std::uniform_int_distribution<size_t> pick(0, req.candidates.size() - 1);
-    return req.candidates[pick(rng)];
+    int worst = std::numeric_limits<int>::max();
+    std::string tied;
+    for (char piece : req.candidates) {
+        int score = bestPlacementScore(req.board, rules::pieceFromChar(piece));
+        if (score < worst) {
+            worst = score;
+            tied.clear();
+        }
+        if (score == worst) tied.push_back(piece);
+    }
+    std::uniform_int_distribution<size_t> pick(0, tied.size() - 1);
+    return tied[pick(rng)];
 }
 
 }  // namespace
