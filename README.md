@@ -14,8 +14,15 @@ tetris.html  ⇄  run.py  ⇄  policy.py  ⇄  dealer.exe
 需要 Python 3（推荐 3.8 或更高）和 MinGW g++（支持 C++17）。
 
 1. 编译 C++ 发块程序：双击 `build.bat`，或在本目录运行
-   `g++ -O2 -std=c++17 -o dealer.exe core/dealer.cpp core/rules.cpp core/reach.cpp`
+   `g++ -O2 -std=c++17 -o dealer.exe core/dealer.cpp core/rules.cpp core/reach.cpp core/eval.cpp core/search.cpp`
 2. 运行 `python run.py`。浏览器会打开游戏，保留启动窗口即可游玩。游戏只连接到本机，Python 部分仅使用标准库。
+
+修改 `core/` 下的代码后，可以运行测试检查评分和搜索，输出 `eval and search tests passed` 即为通过：
+
+```
+g++ -std=c++17 -O2 tests/eval_test.cpp core/eval.cpp core/search.cpp core/reach.cpp core/rules.cpp -o eval_test.exe
+eval_test.exe
+```
 
 ## 写你们的策略
 
@@ -23,7 +30,7 @@ tetris.html  ⇄  run.py  ⇄  policy.py  ⇄  dealer.exe
 
 `core/rules.h` / `core/rules.cpp` 是照搬网页的游戏规则：方块形状、碰撞、SRS 旋转踢墙、硬降、锁定消行和 T-spin 判定，坐标约定与 `tetris.html` 相同。算法需要模拟落块时直接调用它们；以后若修改网页规则，这两个文件也要同步修改。
 
-`core/reach.h` / `core/reach.cpp` 用 BFS 找出方块在当前盘面上所有能放的位置，原理见下方“算法说明”。
+`core/reach.h` / `core/reach.cpp` 用 BFS 找出方块在当前盘面上所有能放的位置，`core/eval.h` / `core/eval.cpp` 给每个落点打分，`core/search.h` / `core/search.cpp` 从中选出玩家的最佳落点，原理见下方“算法说明”。目前 `dealer.cpp` 还没有调用评分和搜索。
 
 `policy.py` 中的两个开关仍然有效：
 
@@ -73,10 +80,44 @@ tetris.html  ⇄  run.py  ⇄  policy.py  ⇄  dealer.exe
 
 **简化**：不模拟自动下落和锁定延迟（网页最多重置 15 次），假设玩家有足够时间操作。这会略微高估玩家，对发块方而言偏保守。
 
+### 盘面评分（`core/eval.h`）
 
+**做什么**：模拟一次落块和消行，给结果打分，分数越高对玩家越有利。发块方要用它判断“玩家拿到这个块最好能得多少分”。这个分数和网页上显示的游戏得分无关。
+
+**特征**：采用 BCTS 的八项特征，权重引自 [Şimşek 等（2016）Figure 1](https://proceedings.mlr.press/v48/simsek16.pdf#page=3)：
+
+| 特征 | 含义 | 权重 |
+| --- | --- | --- |
+| 落点高度 | 消行前方块最高格和最低格的平均高度 | −12.63 |
+| 消行贡献 | 消行数 × 本块被消掉的格子数 | +6.60 |
+| 行转换 | 每行相邻格子空、实变化的次数，左右墙算实心 | −9.22 |
+| 列转换 | 每列相邻格子空、实变化的次数，顶部算空、地面算实 | −19.77 |
+| 空洞 | 同一列上方有实心格的空格数 | −13.08 |
+| 累积井深 | 左右都是实心的空格，每段井按 1 + 2 + … + 深度累加 | −10.49 |
+| 空洞深度 | 每个空洞紧贴上方的连续实心格数之和 | −1.61 |
+| 含洞行数 | 至少有一个空洞的行数 | −24.04 |
+
+另有最大高度一项，权重暂为 0，做完多层搜索后再通过训练确定。
+
+**原理**：
+
+- 总分分成两部分：落点高度和消行贡献只看这一步，其余六项只看落完后的盘面。多层搜索时只给最后一步打分，同一个空洞不会在每一层被重复扣分。
+- 锁定时方块全部在隐藏区（锁定出界）直接记为负无穷。
+
+**与论文的差别**：行转换统计全部 40 行，空行也算两次墙壁转换；落点高度以底行为 0。两者和论文只差一个常数，不影响选择。
+
+### 玩家一步搜索（`core/search.h`）
+
+**做什么**：给定盘面和一种方块，从 BFS 找到的所有落点中选出得分最高的一个，也就是 minimax 中玩家的 Max 部分。发块方的 Min 部分还没有写。
+
+**原理**：
+
+- 对每个落点模拟锁定和消行，按上面的评分打分，取最高分。同分时保留操作步数最少的落点。
+- 锁定出界，或给出的下一块候选中有一种无法出生，记为负无穷；累计消行达到 150 行记为正无穷。
+- 出生位置被挡住时没有可选落点，同样记为负无穷。
 
 ## 带到答辩电脑
 
 复制整个项目文件夹，在装有 Python 3 的展示电脑上运行 `run.py`。`dealer.exe` 不在仓库中（由 `.gitignore` 排除），需要在展示电脑上用 `build.bat` 编译，或把已编译好的 `dealer.exe` 一起复制过去。`tetris.html`、`run.py`、`policy.py`、`dealer.exe` 需要在同一目录。
 
-游戏原型、Python 接口、C++ 通信框架、C++ 规则移植、由 AI 辅助编写。规则资料已标在游戏源码中；提交作业时请另外注明小组实现的算法和实际使用的参考资料。
+游戏原型、Python 接口、C++ 通信框架、C++ 规则移植由 AI 辅助编写。规则资料已标在游戏源码中；提交作业时请另外注明小组实现的算法和实际使用的参考资料。
