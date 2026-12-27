@@ -28,4 +28,20 @@ Choice bestPlacement(const rules::Board& board, int type, const Context& context
     return best;
 }
 
+DealerChoice worstPiece(const rules::Board& board, const bag::Bag& pieces, int lines,
+                        const eval::Weights& weights) {
+    const auto candidates = pieces.candidates();
+    // 即使每种块都能让玩家立即通关，也要返回袋内的合法方块。
+    DealerChoice worst{candidates.front(), kInfinity};
+    for (auto piece : candidates) {
+        auto next = pieces;
+        next.take(piece);  // 只修改分支副本，取走最后一块会自动补袋
+        const Context context{lines, next.candidates()};
+        const auto best = bestPlacement(board, piece, context, weights);
+        if (best.value < worst.value) worst = {piece, best.value};
+        if (worst.value == -kInfinity) break;
+    }
+    return worst;
+}
+
 }  // namespace search
