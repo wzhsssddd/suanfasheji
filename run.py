@@ -50,16 +50,22 @@ class GameHandler(BaseHTTPRequestHandler):
             if not 0 < size <= 65536:
                 raise ValueError("局面请求大小无效。")
             state = json.loads(self.rfile.read(size))
-            candidates = state["remainingBag"]
-            if not isinstance(candidates, list) or not candidates or any(
-                piece not in ("I", "J", "L", "O", "S", "T", "Z") for piece in candidates
+            k, counts, lines = state["bagK"], state["bagCounts"], state["lines"]
+            if type(k) is not int or not 0 <= k <= policy.MAX_K:
+                raise ValueError(f"K 应为 0 到 {policy.MAX_K} 的整数。")
+            if type(lines) is not int or not 0 <= lines < 150:
+                raise ValueError("累计消行数无效。")
+            if not isinstance(counts, list) or len(counts) != len(policy.TYPES) or any(
+                type(n) is not int or not (0 <= n <= k if k else n == 1) for n in counts
             ):
-                raise ValueError("候选方块列表无效。")
+                raise ValueError("方块剩余数量无效。")
+            legal = [t for t, n in zip(policy.TYPES, counts) if n]
+            if not legal or state["remainingBag"] != legal:
+                raise ValueError("候选方块与剩余数量不一致。")
         except (ValueError, KeyError, TypeError) as error:
             self.send_json(400, {"error": str(error)})
             return
 
-        legal = tuple(candidates)  # 策略可以在自己的输入副本上模拟或排序。
         try:
             piece = policy.choose_piece(state)
             if piece not in legal:
@@ -80,10 +86,10 @@ def main():
     options = args.parse_args()
     if type(policy.PREVIEW_COUNT) != int or not 0 <= policy.PREVIEW_COUNT <= 5:
         raise ValueError("PREVIEW_COUNT 应取 0 到 5 的整数。")
-    if type(policy.USE_SEVEN_BAG) != bool:
-        raise ValueError("USE_SEVEN_BAG 应为 True 或 False。")
+    if type(policy.BAG_K) is not int or not 0 <= policy.BAG_K <= policy.MAX_K:
+        raise ValueError(f"BAG_K 应为 0 到 {policy.MAX_K} 的整数。")
     template = Path(__file__).with_name("tetris.html").read_text(encoding="utf-8")
-    config = json.dumps({"preview": policy.PREVIEW_COUNT, "sevenBag": policy.USE_SEVEN_BAG})
+    config = json.dumps({"preview": policy.PREVIEW_COUNT, "bagK": policy.BAG_K, "maxK": policy.MAX_K})
     marker = '<script type="application/json" id="policy-settings">{}</script>'
     if marker not in template:
         raise ValueError("请使用 Python 接入包中配套的 tetris.html。")

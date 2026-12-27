@@ -1,7 +1,7 @@
 """课程项目的发块接口。此文件由 AI 辅助编写。
 
 choose_piece 把网页传来的局面转发给 C++ 发块程序 dealer.exe（源码 core/dealer.cpp），
-再把它选出的方块交回网页。发块逻辑全部在 C++ 中实现，当前为随机七袋，与原示例一致。
+再把它选出的方块交回网页。当前 C++ 按 7K 袋剩余份数随机抽取。
 """
 
 import atexit
@@ -12,8 +12,10 @@ import threading
 
 # 标准模式预览五块。改为 0 后，游戏在真正需要新块时才调用 choose_piece。
 PREVIEW_COUNT = 5
-# 改为 False 后，每一步都可以从七种块中任选，允许连续发相同的块。
-USE_SEVEN_BAG = True
+# 网页开局时的默认值。0 无约束，1 七袋，2 十四袋，以此类推。
+BAG_K = 1
+TYPES = tuple("IJLOSTZ")
+MAX_K = 10  # 与 core/bag.h 的 kMaxK 保持一致
 
 _DEALER = Path(__file__).with_name("dealer.exe" if os.name == "nt" else "dealer")
 _lock = threading.Lock()  # run.py 是多线程服务器，同一时间只允许一个请求使用管道
@@ -64,7 +66,9 @@ def choose_piece(state: dict) -> str:
     active 是当前活动块或 None，next 是已承诺的预览序列，hold 是暂存块或 None。
     score、lines、level、combo、backToBack、canHold 也可直接读取。
     """
-    request = "DEAL " + "".join(state["remainingBag"]) + " " + _encode_board(state["board"])
+    board = _encode_board(state["board"])
+    counts = " ".join(map(str, state["bagCounts"]))
+    request = f'DEAL_K {state["bagK"]} {state["lines"]} {counts} {board}'
     with _lock:
         reply = _ask_dealer(request)
     status, _, detail = reply.partition(" ")
