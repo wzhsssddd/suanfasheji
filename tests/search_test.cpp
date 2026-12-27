@@ -5,6 +5,7 @@
 #include <cmath>
 #include <iostream>
 #include <limits>
+#include <stdexcept>
 
 namespace {
 
@@ -94,11 +95,59 @@ void testGoal() {
     checkEnumeration(board, jlo, 149);
 }
 
+void testTwoRounds() {
+    // 袋里只剩 I、O，第一块选定后第二块唯一，第二块落地后补满七袋。
+    const rules::Board empty{};
+    const auto io = makeBag(1, {1, 0, 0, 1, 0, 0, 0});
+    const auto full = bag::Bag(1).candidates();
+    auto playInOrder = [&](rules::Piece first, rules::Piece second) {
+        double best = -inf;
+        for (const auto& p : reach::findPlacements(empty, first)) {
+            const auto move = eval::simulateMove(empty, p.pose);
+            const auto reply = search::bestPlacement(move.after, second, {0, full});
+            best = std::max(best, reply.value);
+        }
+        return best;
+    };
+    const double iFirst = playInOrder(rules::I, rules::O);
+    const double oFirst = playInOrder(rules::O, rules::I);
+    const auto one = search::minimax(empty, io, 0, 1);
+    const auto two = search::minimax(empty, io, 0, 2);
+    assert(one.piece == rules::O);
+    assert(iFirst < oFirst && two.piece == rules::I && two.value == iFirst);
+    assert(io.size() == 2);
+
+    // 每次落 O 最多消一行。第一步消行数必须传给第二步，才会在第二步通关。
+    rules::Board board{};
+    board[39] = 0b1111111100;
+    board[38] = 0b1111110000;
+    const auto oo = makeBag(2, {0, 0, 0, 2, 0, 0, 0});
+    assert(std::isfinite(search::minimax(board, oo, 148, 1).value));
+    assert(search::minimax(board, oo, 148, 2).value == inf);
+    assert(search::minimax(board, oo, 149, 2).value == inf);
+
+    // 只剩一个 O 时，第二回合需要在新袋的七种块中选最坏的。
+    const auto last = makeBag(1, {0, 0, 0, 1, 0, 0, 0});
+    double expected = -inf;
+    for (const auto& p : reach::findPlacements(empty, rules::O)) {
+        const auto move = eval::simulateMove(empty, p.pose);
+        expected = std::max(expected, search::worstPiece(move.after, bag::Bag(1), 0).value);
+    }
+    assert(search::minimax(empty, last, 0, 2).value == expected);
+    board[20] = 1u << 3;
+    assert(search::minimax(board, io, 0, 2).value == -inf);
+    try {
+        search::minimax(empty, io, 0, 0);
+        assert(false);
+    } catch (const std::invalid_argument&) {}
+}
+
 }  // namespace
 
 int main() {
     testMinimax();
     testRefill();
     testGoal();
+    testTwoRounds();
     std::cout << "dealer search tests passed\n";
 }

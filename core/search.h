@@ -1,4 +1,4 @@
-// 单回合搜索：发块方选块（MIN），玩家选可达落点（MAX）。
+// Minimax 的一回合包括发块方选块（MIN）和玩家选可达落点（MAX）。
 #pragma once
 
 #include <limits>
@@ -37,7 +37,13 @@ struct DealerChoice {
 };
 
 // 无预览、无暂存。pieces 是发块前的非空袋，平分时按 IJLOSTZ 顺序选择。
-DealerChoice worstPiece(const rules::Board& board, const bag::Bag& pieces, int lines,
-                        const eval::Weights& weights = {});
+// depth 为要模拟的完整回合数，至少为 1。
+DealerChoice minimax(const rules::Board& board, const bag::Bag& pieces, int lines,
+                     int depth, const eval::Weights& weights = {});
+
+inline DealerChoice worstPiece(const rules::Board& board, const bag::Bag& pieces, int lines,
+                               const eval::Weights& weights = {}) {
+    return minimax(board, pieces, lines, 1, weights);
+}
 
 }  // namespace search
