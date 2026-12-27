@@ -17,9 +17,11 @@ tetris.html  ⇄  run.py  ⇄  policy.py  ⇄  dealer.exe
    `g++ -O2 -std=c++17 -o dealer.exe core/dealer.cpp core/rules.cpp core/reach.cpp core/eval.cpp core/search.cpp`
 2. 运行 `python run.py`。浏览器会打开游戏，保留启动窗口即可游玩。游戏只连接到本机，Python 部分仅使用标准库。
 
-修改 `core/` 下的代码后，可以运行测试检查评分和搜索，输出 `eval and search tests passed` 即为通过：
+在项目根目录分别编译并运行袋子、评分与搜索测试。
 
 ```
+g++ -std=c++17 -O2 tests/bag_test.cpp -o bag_test.exe
+bag_test.exe
 g++ -std=c++17 -O2 tests/eval_test.cpp core/eval.cpp core/search.cpp core/reach.cpp core/rules.cpp -o eval_test.exe
 eval_test.exe
 ```
@@ -32,10 +34,18 @@ eval_test.exe
 
 `core/reach.h` / `core/reach.cpp` 用 BFS 找出方块在当前盘面上所有能放的位置，`core/eval.h` / `core/eval.cpp` 给每个落点打分，`core/search.h` / `core/search.cpp` 从中选出玩家的最佳落点，原理见下方“算法说明”。目前 `dealer.cpp` 还没有调用评分和搜索。
 
-`policy.py` 中的两个开关仍然有效：
+### 选择发块约束
 
-- 默认使用随机七袋和五块预览。如果要实现“玩家刚放完，我方立即根据新局面刁难他”，把 `PREVIEW_COUNT` 设为 `0`。
-- 如果还希望每步都能从七种块中任选，把 `USE_SEVEN_BAG` 设为 `False`。
+在开始游戏或确认重新开局时设置每种方块的份数 K，取值为 0 到 10 的整数。修改只对新的一局生效。
+
+| K | 规则 |
+|---|---|
+| 0 | 无约束，每次从七种中均匀选择，允许任意次数的重复 |
+| 1 | 标准七袋，每袋每种一块 |
+| 2 | 十四袋，每袋每种两块 |
+| 1 至 10 | 每袋共 7K 块，最多 70 块，每种 K 块，发完自动补满 |
+
+`policy.py` 中的 `BAG_K` 设置初始值，默认为 1，替代原来的 `USE_SEVEN_BAG`。默认预览五块，将 `PREVIEW_COUNT` 改为 0 可关闭预览。修改 Python 配置后重启服务器。
 
 首次暂存也可能触发发块，此时已锁定的棋盘没有变化。与已有暂存块交换时不会调用策略。
 
@@ -45,7 +55,7 @@ eval_test.exe
 
 | 方向 | 格式 | 说明 |
 | --- | --- | --- |
-| 请求 | `DEAL <可选块> <盘面>` | 可选块如 `IJLOSTZ`；盘面为 400 个字符，40 行 × 10 列从上到下逐行排列，`.` 为空，`#` 为已锁定的块 |
+| 请求 | `DEAL_K <K> <累计消行数> <I> <J> <L> <O> <S> <T> <Z> <盘面>` | 七个数字按 IJLOSTZ 顺序表示剩余份数。盘面为 40 行 × 10 列从上到下的 400 个字符，`.` 为空，`#` 为已锁定的块 |
 | 回复 | `OK <块字母>` | 选中的方块 |
 | 回复 | `ERR <原因>` | 请求格式错误等 |
 | 请求 | `QUIT` | 结束程序 |
@@ -55,13 +65,22 @@ eval_test.exe
 | 输入 | 含义 |
 | --- | --- |
 | `state["board"][y][x]` | 40 行 × 10 列，前 20 行隐藏，后 20 行可见。0 表示空格，字母表示已锁定的块。|
-| `state["remainingBag"]` | 本次允许返回的方块列表，已预告的块不会再出现在同一袋的候选中。|
+| `state["bagK"]`、`state["bagCounts"]` | 本局 K 和七个剩余计数。K=0 时计数恒为七个 1。|
+| `state["remainingBag"]` | 计数大于 0 的方块种类，每种只列一次。预览已扣除相应份数。|
 | `state["active"]`、`state["next"]`、`state["hold"]` | 当前活动块、已承诺的预览序列和暂存块。|
 | `state["score"]`、`state["lines"]`、`state["level"]` | 当前得分、累计消行数和等级。|
 
 等待发块时游戏暂停下落。若 C++ 程序报错或返回不合法的形状，页面会显示错误，启动窗口保留 Python 的报错位置。若 `dealer.exe` 意外退出，下一次发块时会自动重启。
 
 ## 算法说明
+
+### 7K 袋（`core/bag.h`）
+
+网页在发块请求成功时扣除一份，预览队首进入游戏时不重复扣除。每次请求包含完整计数，C++ 用 `restore()` 恢复当前快照。即使重启发块进程，袋子也不会重置。
+
+例如十四袋剩下 I、I、S 时，`sample()` 按份数抽样，I 的概率是 2/3。`candidates()` 只返回 I 和 S 两种，供后续 MIN 搜索使用。模拟不同分支时分别复制袋子，再调用 `take()`。取走最后一块会按原 K 补满，K=0 时取块不改变计数。
+
+无预览且由发块方立即决定下一块时，可把取块后的候选传给玩家搜索。开启预览时，下一块由队首决定，袋中剩余候选仅用于补队尾。
 
 ### BFS 落点搜索（`core/reach.h`）
 
