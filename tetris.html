@@ -21,7 +21,9 @@ main{display:grid;grid-template-columns:174px auto 174px;gap:20px;width:max-cont
 .board-wrap{position:relative;width:calc(10 * var(--cell) + 12px);border:1px solid #536173;border-radius:9px;padding:5px;background:#283342;box-shadow:0 16px 40px #070c1559}
 #board{display:block;width:100%;height:auto;aspect-ratio:1/2;background:var(--screen);border-radius:3px;image-rendering:pixelated}
 .overlay{position:absolute;inset:5px;background:#0b141dcd;display:grid;align-content:center;justify-items:center;text-align:center;gap:11px;padding:12px;border-radius:3px}.overlay[hidden]{display:none}
-.bag-option{font-size:13px;color:var(--muted)}.bag-option input{width:5em;padding:5px;border-radius:5px;border:1px solid var(--edge);background:var(--card);color:var(--bright);font:inherit}.bag-option output{color:var(--lime)}
+.bag-option{font-size:13px;color:var(--muted)}.bag-option input,.bag-option select{padding:5px;border-radius:5px;border:1px solid var(--edge);background:var(--card);color:var(--bright);font:inherit}.bag-option input{width:4em}.bag-option output{color:var(--lime)}
+#dealer-hint{margin:4px 0 10px}.minimax .hold-only,.minimax [data-move="hold"],.minimax #next-panel{display:none}
+@media(max-height:650px),(max-width:400px){.overlay{gap:5px;padding:6px;overflow:auto;align-content:safe center}.overlay #art{display:none!important}}
 .preview-art{display:grid;grid-template-columns:repeat(6,10px);grid-template-rows:repeat(4,10px);gap:2px;margin-bottom:9px;transform:rotate(-6deg)}.preview-art i{border-radius:1px;box-shadow:inset 0 2px #ffffff4f}.overlay h2{font-size:24px;letter-spacing:.08em}.overlay p{font-size:12px;color:#b5c1cf;max-width:230px}.overlay .primary{background:var(--lime);color:#1d2a13;border-color:var(--lime);font-weight:700;margin-top:6px;min-width:118px}.overlay .secondary{font-size:12px}
 .score{display:block;font:700 clamp(24px,3vw,33px)/1.15 Consolas,monospace;color:var(--lime);margin:11px 0 16px;overflow-wrap:anywhere}
 .stat{display:flex;justify-content:space-between;align-items:baseline;font-size:12px;color:var(--muted);padding:5px 0;border-top:1px solid var(--edge)}.stat b{font:600 15px Consolas,monospace;color:var(--bright)}
@@ -37,19 +39,24 @@ main{display:grid;grid-template-columns:174px auto 174px;gap:20px;width:max-cont
 <header><span class="brand" aria-hidden="true"><i></i><i></i><i></i><i></i></span><h1>俄罗斯方块</h1><span class="mode">经典马拉松 · 150 行</span><div class="actions"><button id="pause" disabled>暂停</button><button id="restart" disabled>重新开始</button></div></header>
 <main>
   <aside class="side left">
-    <section class="panel"><div class="panel-head"><h2>暂存</h2><span class="en">HOLD</span></div><div id="hold" class="hold-view" aria-label="暂存为空"></div></section>
+    <section class="panel hold-only"><div class="panel-head"><h2>暂存</h2><span class="en">HOLD</span></div><div id="hold" class="hold-view" aria-label="暂存为空"></div></section>
     <section class="panel guide"><div class="panel-head"><h2>键位</h2><span class="en">CONTROLS</span></div><div class="keys">
       <div class="keyrow"><span>左右移动</span><span><kbd>←</kbd> <kbd>→</kbd></span></div>
       <div class="keyrow"><span>顺时针旋转</span><span><kbd>↑</kbd> <kbd>X</kbd></span></div>
       <div class="keyrow"><span>逆时针旋转</span><kbd>Z</kbd></div>
       <div class="keyrow"><span>软降</span><kbd>↓</kbd></div><div class="keyrow"><span>硬降</span><kbd>Space</kbd></div>
-      <div class="keyrow"><span>暂存 / 交换</span><kbd>C</kbd></div><div class="keyrow"><span>暂停 / 继续</span><kbd>P</kbd></div>
+      <div class="keyrow hold-only"><span>暂存 / 交换</span><kbd>C</kbd></div><div class="keyrow"><span>暂停 / 继续</span><kbd>P</kbd></div>
     </div></section>
   </aside>
   <section class="play">
     <div class="board-wrap"><canvas id="board" width="360" height="720" aria-label="10 列、20 行的俄罗斯方块棋盘"></canvas>
     <div class="overlay" id="overlay"><div class="preview-art" id="art" aria-hidden="true"></div><h2 id="overlay-title">经典马拉松</h2><p id="overlay-info">从等级 1 开始，消除 150 行通关。</p>
-      <div class="bag-option" id="bag-option"><label for="bag-k">每种块份数 K</label> <input id="bag-k" type="number" min="0" step="1" required inputmode="numeric"> <output id="bag-label" for="bag-k"></output><p>0 无约束 · 1 七袋 · 2 十四袋</p></div>
+      <div class="bag-option" id="bag-option">
+        <label for="dealer-mode">发块策略</label>
+        <select id="dealer-mode"><option value="minimax">单回合对抗</option><option value="random">随机</option></select>
+        <p id="dealer-hint"></p>
+        <label for="bag-k">每种块份数 K</label> <input id="bag-k" type="number" min="0" step="1" required inputmode="numeric"> <output id="bag-label" for="bag-k"></output><p>0 无约束 · 1 七袋 · 2 十四袋</p>
+      </div>
       <button class="primary" id="primary">开始游戏</button><button class="secondary" id="secondary" hidden>返回</button></div></div>
     <div class="foot"><span id="status" role="status">等待开始</span><span id="event" class="event" aria-live="polite"></span></div>
   </section>
@@ -65,6 +72,7 @@ main{display:grid;grid-template-columns:174px auto 174px;gap:20px;width:max-cont
 const settings = JSON.parse(document.getElementById("policy-settings").textContent);
 const PREVIEW_COUNT = settings.preview ?? 5;
 const BAG_K = settings.bagK ?? 1;
+const DEALER_MODE = settings.dealerMode ?? "minimax";
 async function choosePiece(state, signal) {
   let reply;
   try {
@@ -144,10 +152,12 @@ function scoreClear(count,spin,level,oldCombo,wasB2B,perfect) {
   return {points:units*level,combo,backToBack};
 }
 class Marathon {
-  constructor(preview=PREVIEW_COUNT,bagK=BAG_K) {
-    this.preview=preview; this.board=Array.from({length:HEIGHT},newRow);
+  constructor(preview=PREVIEW_COUNT,bagK=BAG_K,dealerMode=DEALER_MODE) {
+    this.dealerMode=dealerMode;
+    this.preview=dealerMode==="minimax"?0:preview;
+    this.board=Array.from({length:HEIGHT},newRow);
     this.bagK=bagK; this.bagCounts=TYPES.map(()=>bagK||1);
-    this.next=[]; this.active=null; this.held=null; this.canHold=true;
+    this.next=[]; this.active=null; this.held=null; this.canHold=dealerMode==="random";
     this.score=0; this.lines=0; this.level=1; this.combo=-1; this.backToBack=false;
     this.mode="ready"; this.notice=""; this.error=""; this.lockedCount=0;
     this.dealing=false; this.requests=new AbortController();
@@ -156,7 +166,7 @@ class Marathon {
   snapshot() {
     return {
       board:this.board.map(row=>row.slice()),width:WIDTH,hiddenRows:HIDDEN,visibleRows:VISIBLE,
-      bagK:this.bagK,bagCounts:this.bagCounts.slice(),remainingBag:TYPES.filter((_,i)=>this.bagCounts[i]>0),
+      dealerMode:this.dealerMode,bagK:this.bagK,bagCounts:this.bagCounts.slice(),remainingBag:TYPES.filter((_,i)=>this.bagCounts[i]>0),
       next:this.next.slice(),active:this.active?{...this.active}:null,
       hold:this.held,canHold:this.canHold,score:this.score,level:this.level,lines:this.lines,
       combo:this.combo,backToBack:this.backToBack
@@ -243,7 +253,7 @@ class Marathon {
     const result=scoreClear(count,spin,this.level,this.combo,this.backToBack,perfect);
     this.score+=result.points;this.combo=result.combo;this.backToBack=result.backToBack;
     this.lines+=count;this.level=Math.min(15,1+Math.floor(this.lines/10));
-    this.lockedCount++;this.active=null;this.canHold=true;
+    this.lockedCount++;this.active=null;this.canHold=this.dealerMode==="random";
     const name=spin?(spin==="mini"?"Mini T-Spin":"T-Spin"):(count===4?"四行消除":count+" 行消除");
     this.notice=(count||spin)?(perfect?"全清 · ":"")+name+"  +"+result.points:"";
     if(this.lines>=150){this.mode="won";return;}
@@ -269,6 +279,17 @@ class Marathon {
 <script id="interface">
 "use strict";
 const element=id=>document.getElementById(id);
+const dealerInput=element("dealer-mode");
+dealerInput.value=DEALER_MODE;
+function updateDealerLabel(){
+  const minimax=dealerInput.value==="minimax";
+  document.body.classList.toggle("minimax",minimax);
+  document.querySelector(".mode").textContent=(minimax?"单回合对抗":"随机发块")+" · 150 行";
+  element("dealer-hint").textContent=minimax
+    ?"按当前盘面选块 · 无预览和暂存"
+    :(PREVIEW_COUNT?"预览 "+PREVIEW_COUNT+" 块":"无预览")+" · 可暂存";
+}
+dealerInput.onchange=updateDealerLabel;
 const bagInput=element("bag-k");
 bagInput.max=settings.maxK;
 bagInput.value=BAG_K;
@@ -341,6 +362,7 @@ function panelState() {
     error:["发块策略异常",game.error,"重新尝试","策略异常"]
   };
   const [title,info,action,status]=texts[mode];
+  updateDealerLabel();
   element("overlay").hidden=mode==="playing";
   element("bag-option").hidden=mode==="playing" || mode==="paused";
   element("art").style.display=mode==="ready"?"grid":"none";
@@ -386,7 +408,7 @@ function render() {
 function begin() {
   if(!bagInput.reportValidity()) return;
   emptyControls();game.requests.abort();
-  game=new Marathon(PREVIEW_COUNT,bagInput.valueAsNumber);game.start();render();
+  game=new Marathon(PREVIEW_COUNT,bagInput.valueAsNumber,dealerInput.value);game.start();render();
 }
 function pause() {
   if(game.mode==="playing"){game.mode="paused";emptyControls();}
@@ -398,7 +420,11 @@ function restart() {
   if(game.mode==="confirm") return;
   restartFrom=game.mode;game.mode="confirm";emptyControls();render();
 }
-function cancelRestart(){bagInput.value=game.bagK;updateBagLabel();game.mode=restartFrom;previousTime=performance.now();render();}
+function cancelRestart(){
+  bagInput.value=game.bagK;updateBagLabel();
+  dealerInput.value=game.dealerMode;
+  game.mode=restartFrom;previousTime=performance.now();render();
+}
 element("primary").onclick=()=>game.mode==="paused"?pause():begin();
 element("secondary").onclick=cancelRestart;
 element("pause").onclick=pause;element("restart").onclick=restart;

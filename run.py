@@ -50,6 +50,14 @@ class GameHandler(BaseHTTPRequestHandler):
             if not 0 < size <= 65536:
                 raise ValueError("局面请求大小无效。")
             state = json.loads(self.rfile.read(size))
+            mode = state["dealerMode"]
+            if mode not in policy.COMMANDS:
+                raise ValueError("未知的发块策略。")
+            if mode == "minimax" and (
+                state["active"] is not None or state["next"] != []
+                or state["hold"] is not None or state["canHold"] is not False
+            ):
+                raise ValueError("对抗发块需要空闲盘面，且必须关闭预览和暂存。")
             k, counts, lines = state["bagK"], state["bagCounts"], state["lines"]
             if type(k) is not int or not 0 <= k <= policy.MAX_K:
                 raise ValueError(f"K 应为 0 到 {policy.MAX_K} 的整数。")
@@ -84,12 +92,17 @@ def main():
     args = argparse.ArgumentParser(description="启动本机俄罗斯方块")
     args.add_argument("--no-browser", action="store_true", help="仅显示网址")
     options = args.parse_args()
+    if policy.DEALER_MODE not in policy.COMMANDS:
+        raise ValueError("DEALER_MODE 应取 minimax 或 random。")
     if type(policy.PREVIEW_COUNT) != int or not 0 <= policy.PREVIEW_COUNT <= 5:
         raise ValueError("PREVIEW_COUNT 应取 0 到 5 的整数。")
     if type(policy.BAG_K) is not int or not 0 <= policy.BAG_K <= policy.MAX_K:
         raise ValueError(f"BAG_K 应为 0 到 {policy.MAX_K} 的整数。")
     template = Path(__file__).with_name("tetris.html").read_text(encoding="utf-8")
-    config = json.dumps({"preview": policy.PREVIEW_COUNT, "bagK": policy.BAG_K, "maxK": policy.MAX_K})
+    config = json.dumps({
+        "dealerMode": policy.DEALER_MODE, "preview": policy.PREVIEW_COUNT,
+        "bagK": policy.BAG_K, "maxK": policy.MAX_K,
+    })
     marker = '<script type="application/json" id="policy-settings">{}</script>'
     if marker not in template:
         raise ValueError("请使用 Python 接入包中配套的 tetris.html。")

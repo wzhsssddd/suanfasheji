@@ -1,7 +1,7 @@
 """课程项目的发块接口。此文件由 AI 辅助编写。
 
 choose_piece 把网页传来的局面转发给 C++ 发块程序 dealer.exe（源码 core/dealer.cpp），
-再把它选出的方块交回网页。当前 C++ 按 7K 袋剩余份数随机抽取。
+再把它选出的方块交回网页。支持单回合对抗搜索和按剩余份数随机抽取。
 """
 
 import atexit
@@ -10,7 +10,9 @@ from pathlib import Path
 import subprocess
 import threading
 
-# 标准模式预览五块。改为 0 后，游戏在真正需要新块时才调用 choose_piece。
+DEALER_MODE = "minimax"
+COMMANDS = {"minimax": "MIN_K", "random": "DEAL_K"}
+# 只控制随机模式的预览数。对抗模式在每次需要新块时才发块，禁用预览与暂存。
 PREVIEW_COUNT = 5
 # 网页开局时的默认值。0 无约束，1 七袋，2 十四袋，以此类推。
 BAG_K = 1
@@ -68,7 +70,8 @@ def choose_piece(state: dict) -> str:
     """
     board = _encode_board(state["board"])
     counts = " ".join(map(str, state["bagCounts"]))
-    request = f'DEAL_K {state["bagK"]} {state["lines"]} {counts} {board}'
+    command = COMMANDS[state["dealerMode"]]
+    request = f'{command} {state["bagK"]} {state["lines"]} {counts} {board}'
     with _lock:
         reply = _ask_dealer(request)
     status, _, detail = reply.partition(" ")

@@ -2,7 +2,8 @@
 //
 // 由 policy.py 启动并常驻，通过标准输入 / 输出通信，一行请求对应一行回复：
 //
-//   请求  DEAL_K <K> <累计消行> <I J L O S T Z 七个计数> <盘面>
+//   请求  DEAL_K 或 MIN_K，后接 <K> <累计消行> <I J L O S T Z 七个计数> <盘面>
+//         DEAL_K 按份数随机抽取，MIN_K 使用单回合对抗搜索。
 //         盘面：40 行 × 10 列共 400 个字符，从上到下逐行排列，'.' 为空，'#' 为已锁定的块
 //   回复  OK <块字母>
 //         ERR <原因>
@@ -17,10 +18,12 @@
 #include <string>
 
 #include "bag.h"
+#include "search.h"
 
 namespace {
 
 struct Request {
+    bool minimax = false;
     bag::Bag pieces;
     int lines = 0;
     rules::Board board{};    // 盘面，格式见 rules.h
@@ -29,10 +32,11 @@ struct Request {
 bool parseRequest(const std::string& line, Request& req, std::string& error) {
     std::istringstream in(line);
     std::string command, cells;
-    if (!(in >> command) || command != "DEAL_K") {
+    if (!(in >> command) || (command != "DEAL_K" && command != "MIN_K")) {
         error = "未知命令";
         return false;
     }
+    req.minimax = command == "MIN_K";
     int k;
     if (!(in >> k >> req.lines) || !bag::validK(k) || req.lines < 0 || req.lines >= 150) {
         error = "K 或累计消行数无效";
@@ -58,9 +62,11 @@ bool parseRequest(const std::string& line, Request& req, std::string& error) {
     return rules::parseBoard(cells, req.board, error);
 }
 
-// 暂用随机策略，后续 MIN 可遍历 req.pieces.candidates()。
 char choosePiece(const Request& req, std::mt19937& rng) {
-    return rules::kPieceChars[req.pieces.sample(rng)];
+    const auto piece = req.minimax
+        ? search::worstPiece(req.board, req.pieces, req.lines).piece
+        : req.pieces.sample(rng);
+    return rules::kPieceChars[piece];
 }
 
 }  // namespace
