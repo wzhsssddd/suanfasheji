@@ -52,8 +52,9 @@ main{display:grid;grid-template-columns:174px auto 174px;gap:20px;width:max-cont
     <div class="board-wrap"><canvas id="board" width="360" height="720" aria-label="10 列、20 行的俄罗斯方块棋盘"></canvas>
     <div class="overlay" id="overlay"><div class="preview-art" id="art" aria-hidden="true"></div><h2 id="overlay-title">经典马拉松</h2><p id="overlay-info">从等级 1 开始，消除 150 行通关。</p>
       <div class="bag-option" id="bag-option">
-        <label for="dealer-mode">发块策略</label>
-        <select id="dealer-mode"><option value="minimax">单回合对抗</option><option value="random">随机</option></select>
+        <label for="dealer-mode">发块</label>
+        <select id="dealer-mode"><option value="minimax">对抗</option><option value="random">随机</option></select>
+        <select id="depth" aria-label="搜索回合数"><option value="1">1 回合</option><option value="2">2 回合</option></select>
         <p id="dealer-hint"></p>
         <label for="bag-k">每种块份数 K</label> <input id="bag-k" type="number" min="0" step="1" required inputmode="numeric"> <output id="bag-label" for="bag-k"></output><p>0 无约束 · 1 七袋 · 2 十四袋</p>
       </div>
@@ -152,8 +153,9 @@ function scoreClear(count,spin,level,oldCombo,wasB2B,perfect) {
   return {points:units*level,combo,backToBack};
 }
 class Marathon {
-  constructor(preview=PREVIEW_COUNT,bagK=BAG_K,dealerMode=DEALER_MODE) {
+  constructor(preview=PREVIEW_COUNT,bagK=BAG_K,dealerMode=DEALER_MODE,depth=1) {
     this.dealerMode=dealerMode;
+    this.depth=depth;
     this.preview=dealerMode==="minimax"?0:preview;
     this.board=Array.from({length:HEIGHT},newRow);
     this.bagK=bagK; this.bagCounts=TYPES.map(()=>bagK||1);
@@ -166,7 +168,8 @@ class Marathon {
   snapshot() {
     return {
       board:this.board.map(row=>row.slice()),width:WIDTH,hiddenRows:HIDDEN,visibleRows:VISIBLE,
-      dealerMode:this.dealerMode,bagK:this.bagK,bagCounts:this.bagCounts.slice(),remainingBag:TYPES.filter((_,i)=>this.bagCounts[i]>0),
+      dealerMode:this.dealerMode,depth:this.depth,
+      bagK:this.bagK,bagCounts:this.bagCounts.slice(),remainingBag:TYPES.filter((_,i)=>this.bagCounts[i]>0),
       next:this.next.slice(),active:this.active?{...this.active}:null,
       hold:this.held,canHold:this.canHold,score:this.score,level:this.level,lines:this.lines,
       combo:this.combo,backToBack:this.backToBack
@@ -280,16 +283,19 @@ class Marathon {
 "use strict";
 const element=id=>document.getElementById(id);
 const dealerInput=element("dealer-mode");
+const depthInput=element("depth");
 dealerInput.value=DEALER_MODE;
 function updateDealerLabel(){
   const minimax=dealerInput.value==="minimax";
   document.body.classList.toggle("minimax",minimax);
-  document.querySelector(".mode").textContent=(minimax?"单回合对抗":"随机发块")+" · 150 行";
+  depthInput.hidden=!minimax;
+  document.querySelector(".mode").textContent=(minimax?depthInput.value+" 回合对抗":"随机发块")+" · 150 行";
   element("dealer-hint").textContent=minimax
     ?"按当前盘面选块 · 无预览和暂存"
     :(PREVIEW_COUNT?"预览 "+PREVIEW_COUNT+" 块":"无预览")+" · 可暂存";
 }
 dealerInput.onchange=updateDealerLabel;
+depthInput.onchange=updateDealerLabel;
 const bagInput=element("bag-k");
 bagInput.max=settings.maxK;
 bagInput.value=BAG_K;
@@ -408,7 +414,7 @@ function render() {
 function begin() {
   if(!bagInput.reportValidity()) return;
   emptyControls();game.requests.abort();
-  game=new Marathon(PREVIEW_COUNT,bagInput.valueAsNumber,dealerInput.value);game.start();render();
+  game=new Marathon(PREVIEW_COUNT,bagInput.valueAsNumber,dealerInput.value,Number(depthInput.value));game.start();render();
 }
 function pause() {
   if(game.mode==="playing"){game.mode="paused";emptyControls();}
@@ -423,6 +429,7 @@ function restart() {
 function cancelRestart(){
   bagInput.value=game.bagK;updateBagLabel();
   dealerInput.value=game.dealerMode;
+  depthInput.value=game.depth;
   game.mode=restartFrom;previousTime=performance.now();render();
 }
 element("primary").onclick=()=>game.mode==="paused"?pause():begin();

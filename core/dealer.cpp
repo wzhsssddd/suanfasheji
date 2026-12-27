@@ -3,7 +3,7 @@
 // 由 policy.py 启动并常驻，通过标准输入 / 输出通信，一行请求对应一行回复：
 //
 //   请求  DEAL_K 或 MIN_K，后接 <K> <累计消行> <I J L O S T Z 七个计数> <盘面>
-//         DEAL_K 按份数随机抽取，MIN_K 使用单回合对抗搜索。
+//         DEAL_K 按份数随机抽取。MIN_K 可在盘面后附加搜索回合数 1 或 2，默认 1。
 //         盘面：40 行 × 10 列共 400 个字符，从上到下逐行排列，'.' 为空，'#' 为已锁定的块
 //   回复  OK <块字母>
 //         ERR <原因>
@@ -24,6 +24,7 @@ namespace {
 
 struct Request {
     bool minimax = false;
+    int depth = 1;
     bag::Bag pieces;
     int lines = 0;
     rules::Board board{};    // 盘面，格式见 rules.h
@@ -54,9 +55,20 @@ bool parseRequest(const std::string& line, Request& req, std::string& error) {
         error = "剩余数量与袋子规则不符";
         return false;
     }
+    if (!(in >> cells)) {
+        error = "盘面缺失";
+        return false;
+    }
     std::string extra;
-    if (!(in >> cells) || (in >> extra)) {
-        error = "盘面缺失或请求字段过多";
+    if (req.minimax && (in >> extra)) {
+        if (extra != "1" && extra != "2") {
+            error = "搜索回合数应为 1 或 2";
+            return false;
+        }
+        req.depth = extra == "2" ? 2 : 1;
+    }
+    if (in >> extra) {
+        error = "请求字段过多";
         return false;
     }
     return rules::parseBoard(cells, req.board, error);
@@ -64,7 +76,7 @@ bool parseRequest(const std::string& line, Request& req, std::string& error) {
 
 char choosePiece(const Request& req, std::mt19937& rng) {
     const auto piece = req.minimax
-        ? search::worstPiece(req.board, req.pieces, req.lines).piece
+        ? search::minimax(req.board, req.pieces, req.lines, req.depth).piece
         : req.pieces.sample(rng);
     return rules::kPieceChars[piece];
 }

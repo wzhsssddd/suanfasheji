@@ -53,6 +53,9 @@ class GameHandler(BaseHTTPRequestHandler):
             mode = state["dealerMode"]
             if mode not in policy.COMMANDS:
                 raise ValueError("未知的发块策略。")
+            depth = state.get("depth", 1)
+            if mode == "minimax" and (type(depth) is not int or depth not in (1, 2)):
+                raise ValueError("搜索回合数应为 1 或 2。")
             if mode == "minimax" and (
                 state["active"] is not None or state["next"] != []
                 or state["hold"] is not None or state["canHold"] is not False

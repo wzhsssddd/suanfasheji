@@ -1,7 +1,7 @@
 """课程项目的发块接口。此文件由 AI 辅助编写。
 
 choose_piece 把网页传来的局面转发给 C++ 发块程序 dealer.exe（源码 core/dealer.cpp），
-再把它选出的方块交回网页。支持单回合对抗搜索和按剩余份数随机抽取。
+再把它选出的方块交回网页。支持 Minimax 对抗搜索和按剩余份数随机抽取。
 """
 
 import atexit
@@ -72,6 +72,8 @@ def choose_piece(state: dict) -> str:
     counts = " ".join(map(str, state["bagCounts"]))
     command = COMMANDS[state["dealerMode"]]
     request = f'{command} {state["bagK"]} {state["lines"]} {counts} {board}'
+    if state["dealerMode"] == "minimax":
+        request += f' {state.get("depth", 1)}'
     with _lock:
         reply = _ask_dealer(request)
     status, _, detail = reply.partition(" ")
