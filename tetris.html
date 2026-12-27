@@ -30,10 +30,80 @@ main{display:grid;grid-template-columns:174px auto 174px;gap:20px;width:max-cont
 @media(min-width:701px) and (max-height:650px){header{min-height:55px;padding:8px 24px}main{margin-top:10px}.keys{gap:4px}.slot{height:33px}.slot:first-child{height:42px}}
 @media(max-width:700px){:root{--cell:clamp(16px,min(5.65vw,3.0vh),26px)}header{min-height:52px;padding:8px 12px;gap:8px}h1{font-size:17px}.mode{display:none}.actions{gap:4px}.actions button{padding:5px 9px}.brand{transform:scale(.85)}main{grid-template-columns:auto minmax(79px,102px);grid-template-rows:auto 1fr;gap:8px;margin:12px auto 0}.play{grid-column:1;grid-row:1/3}.left{grid-column:2;grid-row:1}.right{grid-column:2;grid-row:2}.side{gap:7px}.panel{padding:8px;border-radius:7px}.en,.guide{display:none}.hold-view{height:35px}.score{font-size:23px;margin:4px 0 7px}.stat{padding:3px 0}.slot{height:29px}.slot:first-child{height:34px}.foot{font-size:10px}.touch{display:grid}}
 @media(pointer:coarse){.touch{display:grid}}
+/* 发块策略和战绩，与棋盘使用同一套颜色及数字字体 */
+.strategy-picker{display:flex;align-items:center;gap:9px;margin-left:12px;color:var(--muted);font-size:12px}
+#strategy{appearance:none;background:#1f2b36;color:var(--lime);line-height:1.5;font-family:inherit;font-size:13px;font-weight:600;min-width:154px;border:1px solid #4a5b61;border-radius:7px;padding:8px 28px 8px 11px;cursor:pointer}
+#strategy:disabled{opacity:1;color:var(--lime);-webkit-text-fill-color:var(--lime);cursor:default}
+#strategy:focus-visible{outline:2px solid var(--lime);outline-offset:3px}
+.picker-wrap{position:relative;display:flex}
+.picker-wrap::after{content:"";position:absolute;pointer-events:none;right:13px;top:calc(50% - 5px);width:6px;height:6px;border-right:1.5px solid var(--muted);border-bottom:1.5px solid var(--muted);transform:rotate(45deg)}
+.picker-wrap:has(select:disabled)::after{width:6px;height:6px;border:0;top:calc(50% - 3px);background:var(--lime);border-radius:50%}
+#history-open{display:inline-flex;align-items:center;gap:6px}
+#history-open svg{color:var(--lime)}
+.personal h2{font-size:13px}.personal .stat{padding:7px 0 0;border:0}
+.personal .panel-head{padding-bottom:9px;border-bottom:1px solid var(--edge)}
+.personal b{overflow-wrap:anywhere;min-width:0;text-align:right}
+#sample-size{font-size:12px;color:var(--muted)}
+#saved{font-size:12px;color:var(--muted)}
+#saved:empty{display:none}
+.warn{color:#ffbf86!important}
+#records{width:min(790px,calc(100% - 24px));max-height:90vh;max-height:90dvh;border:1px solid #405068;border-radius:16px;padding:0;color:var(--bright);background:#161f2b;box-shadow:0 24px 80px #04080e90;overscroll-behavior:contain}
+#records::backdrop{background:#060b14bf;backdrop-filter:blur(4px)}
+.records-head,.section-title,.scope{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.records-head{padding:17px 22px;border-bottom:1px solid var(--edge);position:sticky;top:0;z-index:2;background:#161f2b}
+.records-head h2{font-size:20px;letter-spacing:.04em}.records-head button{font-size:13px}
+.record-section{margin:17px 22px 21px}
+.section-title{margin-bottom:11px}.section-title h3{margin:0;font-size:15px}
+.scope{padding:3px;border:1px solid var(--edge);border-radius:8px;gap:2px;background:var(--screen)}
+.scope button{border:0;background:transparent;color:var(--muted);font-size:12px;padding:5px 13px;border-radius:5px}
+.scope button[aria-pressed=true]{background:#334150;color:var(--bright);font-weight:600}
+.table-box{overflow:auto;border:1px solid var(--edge);border-radius:9px;scrollbar-width:thin;background:var(--card)}
+#records table{border-collapse:separate;border-spacing:0;width:100%;text-align:right;white-space:nowrap;font-size:13px;font-variant-numeric:tabular-nums}
+#records th,#records td{padding:10px 12px;border-bottom:1px solid var(--edge)}
+#records tr:last-child td{border-bottom:0}
+#records th{font-size:12px;background:#111a25;position:sticky;top:0;color:var(--muted);font-weight:500;z-index:1}
+#records :is(th,td):first-child{text-align:left}
+#records td:first-child{font-weight:600}
+#records .current{background:#c9f77709}
+#records .current td:first-child{color:var(--lime);box-shadow:inset 3px 0 var(--lime)}
+#records .unplayed td:not(:first-child){color:#8093a8}
+#records .won{color:var(--lime)}
+#records small{color:var(--muted);font-size:12px}
+#records .hint{color:var(--muted);font-size:12px;margin-top:9px}
+#records .log{max-height:240px}
+#records td.blank{text-align:center;font-weight:400;color:var(--muted);white-space:normal;padding:24px 12px}
+#sync-note{margin:14px 22px 0;font-size:13px}
+#sync-note button{font-size:12px;margin-left:10px;padding:3px 10px}
+@media(max-width:880px){header{padding-inline:14px}.mode{display:none}.strategy-picker{margin-left:0}.actions button{padding-inline:10px}}
+@media(max-width:700px){
+  header{flex-wrap:wrap}.strategy-picker{order:3;width:100%;justify-content:space-between}
+  .picker-wrap{flex:1}#strategy{width:100%;padding-block:6px;min-width:0}
+  .actions button{padding-inline:8px}#history-open svg{display:none}
+  .personal h2,#sample-size{font-size:11px}.personal .stat{font-size:11px}.personal .stat b{font-size:12px}
+  .personal .panel-head{padding-bottom:5px}.personal .stat{padding-top:4px}
+  #next-panel:not([hidden]) + .personal{display:none}
+  .records-head{padding:12px 14px}.record-section{margin:14px 12px}
+  .records-head h2{font-size:17px}#sync-note{margin-inline:12px}
+  #records th,#records td{padding:9px 8px}#records table{font-size:12px}
+  #records .table-box{scrollbar-width:auto}
+}
+@media(max-width:365px){.brand{display:none}.actions button{font-size:12px;padding-inline:6px}h1{font-size:15px}}
 </style>
 </head>
 <body>
-<header><span class="brand" aria-hidden="true"><i></i><i></i><i></i><i></i></span><h1>俄罗斯方块</h1><span class="mode">经典马拉松 · 150 行</span><div class="actions"><button id="pause" disabled>暂停</button><button id="restart" disabled>重新开始</button></div></header>
+<header>
+  <span class="brand" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+  <h1>俄罗斯方块</h1><span class="mode">经典马拉松 · 150 行</span>
+  <label class="strategy-picker"><span id="strategy-label">发块策略</span>
+    <span class="picker-wrap"><select id="strategy" aria-label="发块策略"></select></span>
+  </label>
+  <div class="actions">
+    <button id="history-open" aria-haspopup="dialog">
+      <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="M3 13V9 M8 13V3 M13 13V6"/></svg>战绩
+    </button>
+    <button id="pause" disabled>暂停</button><button id="restart" disabled>重新开始</button>
+  </div>
+</header>
 <main>
   <aside class="side left">
     <section class="panel"><div class="panel-head"><h2>暂存</h2><span class="en">HOLD</span></div><div id="hold" class="hold-view" aria-label="暂存为空"></div></section>
@@ -47,14 +117,49 @@ main{display:grid;grid-template-columns:174px auto 174px;gap:20px;width:max-cont
   </aside>
   <section class="play">
     <div class="board-wrap"><canvas id="board" width="360" height="720" aria-label="10 列、20 行的俄罗斯方块棋盘"></canvas>
-    <div class="overlay" id="overlay"><div class="preview-art" id="art" aria-hidden="true"></div><h2 id="overlay-title">经典马拉松</h2><p id="overlay-info">从等级 1 开始，消除 150 行通关。</p><button class="primary" id="primary">开始游戏</button><button class="secondary" id="secondary" hidden>返回</button></div></div>
+    <div class="overlay" id="overlay"><div class="preview-art" id="art" aria-hidden="true"></div><h2 id="overlay-title">经典马拉松</h2><p id="overlay-info">从等级 1 开始，消除 150 行通关。</p><span id="saved" role="status"></span><button class="primary" id="primary">开始游戏</button><button class="secondary" id="secondary" hidden>返回</button></div></div>
     <div class="foot"><span id="status" role="status">等待开始</span><span id="event" class="event" aria-live="polite"></span></div>
   </section>
   <aside class="side right"><section class="panel"><div class="panel-head"><h2>得分</h2><span class="en">SCORE</span></div><output id="score" class="score">0</output><div class="stat">等级<b id="level">1</b></div><div class="stat">消行<b id="lines">0</b></div></section>
-  <section class="panel" id="next-panel"><div class="panel-head"><h2>接下来</h2><span class="en">NEXT</span></div><div id="next" class="next-list"></div></section></aside>
+  <section class="panel" id="next-panel"><div class="panel-head"><h2>接下来</h2><span class="en">NEXT</span></div><div id="next" class="next-list"></div></section>
+  <section class="panel personal">
+    <div class="panel-head"><h2>本策略累计</h2><span id="sample-size">0 局</span></div>
+    <div class="stat">场均分<b id="average">—</b></div>
+    <div class="stat">最高分<b id="personal-best">—</b></div>
+  </section></aside>
 </main>
 <div class="touch" aria-label="触屏操作"><button data-move="left" aria-label="左移">←</button><button data-move="right" aria-label="右移">→</button><button data-move="ccw" aria-label="逆时针旋转">逆转</button><button data-move="cw" aria-label="顺时针旋转">顺转</button><button data-move="soft">软降</button><button data-move="drop">硬降</button><button data-move="hold">暂存</button><button data-move="pause">暂停</button></div>
 
+<dialog id="records" aria-labelledby="records-title">
+  <div class="records-head"><h2 id="records-title">对局战绩</h2><button id="history-close" autofocus>返回</button></div>
+  <div id="sync-note" class="warn" role="status" hidden><span id="sync-error"></span><button id="retry">重试</button></div>
+  <section class="record-section">
+    <div class="section-title">
+      <h3>策略对比</h3>
+      <div class="scope" role="group" aria-label="统计范围">
+        <button id="scope-all" aria-pressed="true">全部对局</button>
+        <button id="scope-recent" aria-pressed="false">最近 20 局</button>
+      </div>
+    </div>
+    <div class="table-box">
+      <table aria-label="各发块策略下的玩家成绩">
+        <thead><tr><th>发块策略</th><th>局数</th><th>场均得分</th><th>最高分</th><th>场均消行</th><th>场均落块</th><th>通关率</th></tr></thead>
+        <tbody id="comparison"></tbody>
+      </table>
+    </div>
+    <p class="hint">表中为玩家成绩。相同条件下，玩家场均得分和消行越低，说明发块策略越难应对。</p>
+  </section>
+  <section class="record-section">
+    <div class="section-title"><h3>最近对局</h3><small id="records-count"></small></div>
+    <div class="table-box log">
+      <table aria-label="最近 20 局的玩家成绩">
+        <thead><tr><th>结束时间</th><th>发块策略</th><th>结果</th><th>得分</th><th>消行</th><th>落块</th></tr></thead>
+        <tbody id="recent"></tbody>
+      </table>
+    </div>
+    <p class="hint">仅记录出局或通关的对局。所有策略合计保留最近 20 局明细，历史累计成绩持续保留。</p>
+  </section>
+</dialog>
 <script type="application/json" id="policy-settings">{}</script>
 <script id="piece-policy">
 "use strict";
@@ -141,7 +246,9 @@ function scoreClear(count,spin,level,oldCombo,wasB2B,perfect) {
   return {points:units*level,combo,backToBack};
 }
 class Marathon {
-  constructor(preview=PREVIEW_COUNT) {
+  constructor(preview=PREVIEW_COUNT,dealerMode=settings.dealerMode,onFinish=null) {
+    this.dealerMode=dealerMode;
+    this.onFinish=onFinish;
     this.preview=preview; this.board=Array.from({length:HEIGHT},newRow);
     this.remaining=[]; this.next=[]; this.active=null; this.held=null; this.canHold=true;
     this.score=0; this.lines=0; this.level=1; this.combo=-1; this.backToBack=false;
@@ -152,7 +259,7 @@ class Marathon {
   snapshot() {
     return {
       board:this.board.map(row=>row.slice()),width:WIDTH,hiddenRows:HIDDEN,visibleRows:VISIBLE,
-      remainingBag:this.remaining.slice(),next:this.next.slice(),active:this.active?{...this.active}:null,
+      dealerMode:this.dealerMode,remainingBag:this.remaining.slice(),next:this.next.slice(),active:this.active?{...this.active}:null,
       hold:this.held,canHold:this.canHold,score:this.score,level:this.level,lines:this.lines,
       combo:this.combo,backToBack:this.backToBack
     };
@@ -178,11 +285,17 @@ class Marathon {
       this.dealing=false;
     }
   }
+  finish(result) {
+    if(this.requests.signal.aborted || this.mode==="over" || this.mode==="won") return;
+    this.mode=result;
+    this.active=null;
+    if(this.onFinish) this.onFinish(this);
+  }
   spawn(type) {
     const p={type,r:0,x:type==="O"?4:3,y:HIDDEN-1};
     this.fallTime=0;this.lockTime=0;this.resets=0;this.lowest=p.y;this.lastKick=null;
     this.active=p;
-    if(!fits(this.board,p)){this.mode="over";this.active=null;}
+    if(!fits(this.board,p)) this.finish("over");
   }
   grounded() {return !fits(this.board,{...this.active,y:this.active.y+1});}
   applyPose(next,playerAction,kick=null) {
@@ -226,7 +339,7 @@ class Marathon {
   }
   lock() {
     const p=this.active, cells=absoluteCells(p);
-    if(cells.every(([,y])=>y<HIDDEN)){this.mode="over";this.active=null;return;}
+    if(cells.every(([,y])=>y<HIDDEN)){this.finish("over");return;}
     const spin=spinType(this.board,p,this.lastKick);
     for(const [x,y] of cells) this.board[y][x]=p.type;
     const kept=this.board.filter(row=>row.some(v=>!v)), count=HEIGHT-kept.length;
@@ -238,7 +351,7 @@ class Marathon {
     this.lockedCount++;this.active=null;this.canHold=true;
     const name=spin?(spin==="mini"?"Mini T-Spin":"T-Spin"):(count===4?"四行消除":count+" 行消除");
     this.notice=(count||spin)?(perfect?"全清 · ":"")+name+"  +"+result.points:"";
-    if(this.lines>=150){this.mode="won";return;}
+    if(this.lines>=150){this.finish("won");return;}
     this.spawnNext();
   }
   tick(ms,soft) {
@@ -265,6 +378,114 @@ const canvas=element("board"), ctx=canvas.getContext("2d");
 const controls={left:false,right:false,soft:false,preferred:0,repeatAt:0};
 let game=new Marathon(), restartFrom="paused", previousTime=0, drawnBoard=null, drawnPiece=null;
 let previousMode="", previewKey="", holdKey="";
+
+// 战绩只在正常结束时上报一次。策略在创建对局时固定，重新选择只作用于下一局。
+const picker=element("strategy"), records=element("records");
+const labels=settings.strategies || {};
+const english={minimax:"Min-Max",rollout:"Rollout",exact:"Exact",hybrid:"Hybrid",gap:"Gap"};
+for(const [id,label] of Object.entries(labels)){
+  picker.add(new Option(label+" · "+english[id],id));
+}
+picker.value=settings.dealerMode || "";
+const number=new Intl.NumberFormat("zh-CN",{maximumFractionDigits:1});
+const timeFormat=new Intl.DateTimeFormat("zh-CN",{month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false});
+let historyData={totals:{},summary:{},recent:[]}, recentOnly=false;
+const average=(item,key)=>item?.games ? number.format(item[key]/item.games) : "—";
+
+function reportRow(tbody,values){
+  const tr=tbody.insertRow();
+  for(const value of values) tr.insertCell().textContent=value;
+  return tr;
+}
+function showRecords(){
+  const {totals,summary,recent}=historyData;
+  const current=totals[picker.value];
+  element("sample-size").textContent=(current?.games || 0)+" 局";
+  element("average").textContent=average(current,"score");
+  element("personal-best").textContent=current ? number.format(current.best) : "—";
+  element("scope-all").setAttribute("aria-pressed",String(!recentOnly));
+  element("scope-recent").setAttribute("aria-pressed",String(recentOnly));
+  const body=element("comparison");
+  body.replaceChildren();
+  for(const id of Object.keys(labels)){
+    const stats=(recentOnly ? summary : totals)[id];
+    const row=reportRow(body,[english[id],stats?.games || 0,average(stats,"score"),
+      stats ? number.format(stats.best) : "—",average(stats,"lines"),average(stats,"pieces"),
+      stats ? number.format(100*stats.wins/stats.games)+"%" : "—"]);
+    row.title=labels[id];
+    row.classList.toggle("current",id===picker.value);
+    row.classList.toggle("unplayed",!stats);
+  }
+  const log=element("recent");
+  log.replaceChildren();
+  element("records-count").textContent=recent.length+" / 20 局";
+  if(!recent.length){
+    const cell=reportRow(log,["还没有已完成的对局，出局或通关后会自动记录。"]).cells[0];
+    cell.colSpan=6;
+    cell.className="blank";
+  }
+  for(const item of recent){
+    const won=item.result==="won";
+    const row=reportRow(log,[timeFormat.format(item.ended),english[item.strategy],won?"通关":"出局",
+      number.format(item.score),item.lines,item.pieces]);
+    row.cells[2].classList.toggle("won",won);
+  }
+}
+
+const pending=[];
+let sync=Promise.resolve();
+function syncHistory(match){
+  if(location.protocol==="file:") return;
+  if(match){
+    pending.push(match);
+    element("saved").textContent="正在保存战绩…";
+  }
+  // 串行更新，避免延迟的旧响应覆盖新成绩。重试复用原对局编号。
+  sync=sync.then(async()=>{
+    try{
+      do{
+        const next=pending[0];
+        const resp=await fetch("/api/history",next ? {
+          method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(next),keepalive:true
+        } : {});
+        if(!resp.ok) throw new Error("history "+resp.status);
+        historyData=await resp.json();
+        if(next) pending.shift();
+      }while(pending.length);
+      element("sync-note").hidden=true;
+      element("saved").classList.remove("warn");
+      element("saved").textContent=["over","won"].includes(game.mode)?"战绩已保存":"";
+      showRecords();
+    }catch(error){
+      element("sync-note").hidden=false;
+      element("sync-error").textContent=pending.length?"战绩尚未保存，请检查本机服务。":"暂时无法读取本地战绩。";
+      element("saved").textContent=pending.length?"战绩未保存 · 打开战绩重试":"战绩读取失败";
+      element("saved").classList.add("warn");
+    }
+  });
+}
+function recordMatch(round){
+  syncHistory({id:crypto.randomUUID(),strategy:round.dealerMode,result:round.mode,score:round.score,
+    lines:round.lines,pieces:round.lockedCount});
+}
+picker.onchange=showRecords;
+element("scope-all").onclick=()=>{recentOnly=false;showRecords();};
+element("scope-recent").onclick=()=>{recentOnly=true;showRecords();};
+element("retry").onclick=()=>syncHistory();
+let resumeAfterRecords=false;
+element("history-open").onclick=()=>{
+  resumeAfterRecords=game.mode==="playing";
+  if(resumeAfterRecords) pause();
+  records.showModal();
+  syncHistory();
+};
+element("history-close").onclick=()=>records.close();
+records.addEventListener("close",()=>{
+  if(resumeAfterRecords && game.mode==="paused" && !document.hidden && document.hasFocus()) pause();
+  resumeAfterRecords=false;
+});
+showRecords();
+syncHistory();
 
 function emptyControls() {
   controls.left=false;controls.right=false;controls.soft=false;controls.preferred=0;controls.repeatAt=0;
@@ -312,6 +533,10 @@ function miniature(type,unit) {
 }
 function panelState() {
   const mode=game.mode, primary=element("primary"), secondary=element("secondary");
+  const locked=["playing","paused","confirm"].includes(mode);
+  picker.disabled=locked || !USE_SEVEN_BAG || !picker.value;
+  element("strategy-label").textContent=locked?"本局策略":mode==="ready"?"发块策略":"下局策略";
+  if(locked) picker.value=game.dealerMode;
   const texts={
     ready:["经典马拉松","从等级 1 开始，消除 150 行通关。","开始游戏","等待开始"],
     playing:["","","","进行中"],
@@ -363,7 +588,14 @@ function render() {
     previewKey=queueKey;
   }
 }
-function begin() {emptyControls();game.requests.abort();game=new Marathon();game.start();render();}
+function begin() {
+  emptyControls();
+  game.requests.abort();
+  if(!pending.length) element("saved").textContent="";
+  game=new Marathon(PREVIEW_COUNT,picker.value,recordMatch);
+  game.start();
+  render();
+}
 function pause() {
   if(game.mode==="playing"){game.mode="paused";emptyControls();}
   else if(game.mode==="paused"){game.mode="playing";previousTime=performance.now();}
@@ -399,7 +631,7 @@ function release(action) {
 }
 const mappings={ArrowLeft:"left",ArrowRight:"right",ArrowDown:"soft",ArrowUp:"cw",KeyX:"cw",KeyZ:"ccw",Space:"drop",KeyC:"hold",ShiftLeft:"hold",ShiftRight:"hold",KeyP:"pause",Escape:"pause"};
 window.addEventListener("keydown",event=>{
-  if(event.altKey||event.ctrlKey||event.metaKey) return;
+  if(records.open || event.altKey||event.ctrlKey||event.metaKey) return;
   if(game.mode==="confirm" && event.code==="Escape"){event.preventDefault();cancelRestart();return;}
   const action=mappings[event.code];
   if(!action) return;

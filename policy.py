@@ -1,7 +1,7 @@
 """课程项目的发块接口。此文件由 AI 辅助编写。
 
 choose_piece 把网页传来的局面转发给 C++ 发块程序 dealer.exe（源码 core/dealer.cpp），
-再把它选出的方块交回网页。发块逻辑全部在 C++ 中实现，当前为随机七袋，与原示例一致。
+再把它选出的方块交回网页。发块逻辑在 core/planner.cpp 中，玩家落点由 core/search.cpp 预测。
 """
 
 import atexit
@@ -11,9 +11,28 @@ import subprocess
 import threading
 
 # 标准模式预览五块。改为 0 后，游戏在真正需要新块时才调用 choose_piece。
-PREVIEW_COUNT = 5
+PREVIEW_COUNT = 0
 # 改为 False 后，每一步都可以从七种块中任选，允许连续发相同的块。
 USE_SEVEN_BAG = True
+# hybrid 跨袋复评，exact 当袋精确搜索，rollout 滚动规划，minimax 逐块基线，gap 最大化贪心损失。
+DEALER_MODE = "exact"
+
+STRATEGIES = {
+    "minimax": "逐块对抗",
+    "rollout": "滚动规划",
+    "exact": "整袋搜索",
+    "hybrid": "综合策略",
+    "gap": "贪心损失",
+}
+
+
+def effective_mode(selected=None):
+    """网页和 C++ 使用同一套策略标识，保留旧调用的默认值。"""
+    mode = DEALER_MODE if selected is None else selected
+    if not isinstance(mode, str) or mode not in STRATEGIES:
+        raise ValueError("未知的发块策略")
+    return mode if USE_SEVEN_BAG else "minimax"
+
 
 _DEALER = Path(__file__).with_name("dealer.exe" if os.name == "nt" else "dealer")
 _lock = threading.Lock()  # run.py 是多线程服务器，同一时间只允许一个请求使用管道
@@ -64,7 +83,22 @@ def choose_piece(state: dict) -> str:
     active 是当前活动块或 None，next 是已承诺的预览序列，hold 是暂存块或 None。
     score、lines、level、combo、backToBack、canHold 也可直接读取。
     """
-    request = "DEAL " + "".join(state["remainingBag"]) + " " + _encode_board(state["board"])
+    # 只使用当前已承诺的队列推演到新块生效时刻。Hold 变化会使旧计划失效。
+    bag = state["remainingBag"]
+    active = state.get("active")
+    queue = ([active["type"]] if active else []) + list(state.get("next", []))
+    hold = state.get("hold") or "-"
+    lines = state.get("lines", 0)
+    if not bag or any(p not in tuple("IJLOSTZ") for p in [*bag, *queue]) or hold not in tuple("-IJLOSTZ"):
+        raise ValueError("方块类型无效")
+    if type(lines) is not int or not 0 <= lines < 150:
+        raise ValueError("累计消行数无效")
+    # 自由发块没有“袋尾”，不能用每种只出现一次的预测。
+    mode = effective_mode(state.get("dealerMode"))
+    request = (
+        f"DEAL {''.join(bag)} {_encode_board(state['board'])} {lines} "
+        f"{''.join(queue) or '-'} {hold} {mode}"
+    )
     with _lock:
         reply = _ask_dealer(request)
     status, _, detail = reply.partition(" ")

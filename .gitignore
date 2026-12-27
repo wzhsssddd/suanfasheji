@@ -6,3 +6,6 @@ __pycache__/
 *.exe
 *.o
 dealer
+
+# 本机对局战绩（包含 SQLite 事务临时文件）
+/results.sqlite3*

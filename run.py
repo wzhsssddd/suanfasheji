@@ -4,9 +4,11 @@ import argparse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
+import sqlite3
 import traceback
 import webbrowser
 
+from history import History
 import policy
 
 
@@ -26,16 +28,29 @@ class GameHandler(BaseHTTPRequestHandler):
         data = json.dumps(value, ensure_ascii=False).encode("utf-8")
         self.send_body(status, "application/json; charset=utf-8", data)
 
+    def history_response(self, data=None):
+        try:
+            if data is not None:
+                self.server.history.record(data)
+            self.send_json(200, self.server.history.snapshot())
+        except ValueError as error:
+            self.send_json(400, {"error": str(error)})
+        except sqlite3.Error:
+            traceback.print_exc()
+            self.send_json(503, {"error": "无法读写本地战绩，请稍后重试。"})
+
     def do_GET(self):
         if self.path == "/":
             self.send_body(200, "text/html; charset=utf-8", self.server.game_page)
+        elif self.path == "/api/history":
+            self.history_response()
         elif self.path == "/favicon.ico":
             self.send_body(204, "image/x-icon", b"")
         else:
             self.send_error(404)
 
     def do_POST(self):
-        if self.path != "/api/piece":
+        if self.path not in ("/api/piece", "/api/history"):
             self.send_error(404)
             return
         origin = self.headers.get("Origin")
@@ -50,6 +65,12 @@ class GameHandler(BaseHTTPRequestHandler):
             if not 0 < size <= 65536:
                 raise ValueError("局面请求大小无效。")
             state = json.loads(self.rfile.read(size))
+            if not isinstance(state, dict):
+                raise ValueError("请求内容无效。")
+            if self.path == "/api/history":
+                self.history_response(state)
+                return
+            policy.effective_mode(state.get("dealerMode"))
             candidates = state["remainingBag"]
             if not isinstance(candidates, list) or not candidates or any(
                 piece not in ("I", "J", "L", "O", "S", "T", "Z") for piece in candidates
@@ -83,12 +104,16 @@ def main():
     if type(policy.USE_SEVEN_BAG) != bool:
         raise ValueError("USE_SEVEN_BAG 应为 True 或 False。")
     template = Path(__file__).with_name("tetris.html").read_text(encoding="utf-8")
-    config = json.dumps({"preview": policy.PREVIEW_COUNT, "sevenBag": policy.USE_SEVEN_BAG})
+    config = json.dumps({
+        "preview": policy.PREVIEW_COUNT, "sevenBag": policy.USE_SEVEN_BAG,
+        "dealerMode": policy.effective_mode(), "strategies": policy.STRATEGIES,
+    })
     marker = '<script type="application/json" id="policy-settings">{}</script>'
     if marker not in template:
         raise ValueError("请使用 Python 接入包中配套的 tetris.html。")
     page = template.replace(marker, marker.replace("{}", config), 1).encode("utf-8")
     with ThreadingHTTPServer(("127.0.0.1", 0), GameHandler) as server:
+        server.history = History(Path(__file__).with_name("results.sqlite3"))
         server.game_page = page
         server.origin = f"http://127.0.0.1:{server.server_port}"
         print(server.origin + "/", flush=True)
