@@ -185,8 +185,14 @@ Spin spinType(const Board& board, const Pose& p, int lastKick) {
     return Spin::Mini;
 }
 
-int lockPiece(Board& board, const Pose& p) {
-    for (const Cell& c : absoluteCells(p)) board[c.y] |= static_cast<uint16_t>(1u << c.x);
+int lockPiece(Board& board, const Pose& p, int* erodedCells) {
+    const auto cells = absoluteCells(p);
+    for (const Cell& c : cells) board[c.y] |= static_cast<uint16_t>(1u << c.x);
+    if (erodedCells) {
+        *erodedCells = 0;
+        for (const Cell& c : cells)
+            if (board[c.y] == kFullRow) ++(*erodedCells);
+    }
     // 从下往上把未满的行依次往下压，顶部补空行
     int write = kHeight - 1;
     for (int y = kHeight - 1; y >= 0; --y)

@@ -82,6 +82,7 @@ enum class Spin { None, Mini, Full };
 Spin spinType(const Board& board, const Pose& p, int lastKick);
 
 // 把方块写入棋盘并消除满行，返回消除行数
-int lockPiece(Board& board, const Pose& p);
+// 可选输出 erodedCells 记录本次方块随满行消除的格子数（0~4）。
+int lockPiece(Board& board, const Pose& p, int* erodedCells = nullptr);
 
 }  // namespace rules
