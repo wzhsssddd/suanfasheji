@@ -18,17 +18,23 @@ bag::Bag makeBag(int k, const bag::Counts& counts) {
     return pieces;
 }
 
-// 直接枚举可达落点，用原始计数判断下一块能否出生。
-// 不调用 take、bestPlacement 或 leafValue，独立核对 MIN 和 MAX 的组合。
-void checkEnumeration(const rules::Board& board, const bag::Bag& pieces, int lines,
-                      const eval::Weights& weights = {}) {
-    const auto counts = pieces.counts();
+// 不剪枝的对照搜索。独立更新袋子和判定终局，不调用生产代码的 MIN、MAX。
+search::DealerChoice enumerate(const rules::Board& board, int k, const bag::Counts& counts,
+                               int lines, int depth, const eval::Weights& weights,
+                               search::SearchStats& stats) {
     int expected = -1;
     double minimum = inf;
     for (int type = 0; type < rules::kPieceCount; ++type) {
         if (!counts[type]) continue;
+        auto remaining = counts;
+        if (k > 0) {
+            --remaining[type];
+            if (remaining == bag::Counts{}) remaining.fill(k);
+        }
         double maximum = -inf;
+        ++stats.bfsCalls;
         for (const auto& placement : reach::findPlacements(board, type)) {
+            ++stats.simulatedMoves;
             const auto move = eval::simulateMove(board, placement.pose);
             if (move.lockOut) continue;
             if (lines + move.clearedLines >= 150) {
@@ -37,20 +43,60 @@ void checkEnumeration(const rules::Board& board, const bag::Bag& pieces, int lin
             }
             bool blocked = false;
             for (int next = 0; next < rules::kPieceCount; ++next) {
-                const bool legal = pieces.k() == 0 || pieces.size() == 1 ||
-                                   counts[next] > (next == type ? 1 : 0);
-                if (legal && !rules::fits(move.after, rules::spawnPose(next))) blocked = true;
+                if (remaining[next] && !rules::fits(move.after, rules::spawnPose(next))) blocked = true;
             }
-            if (!blocked) maximum = std::max(maximum, eval::score(move, weights));
+            if (blocked) continue;
+            const double value = depth == 1 ? eval::score(move, weights)
+                : enumerate(move.after, k, remaining, lines + move.clearedLines,
+                            depth - 1, weights, stats).value;
+            maximum = std::max(maximum, value);
         }
         if (expected < 0 || maximum < minimum) {
             expected = type;
             minimum = maximum;
         }
     }
-    const auto actual = search::worstPiece(board, pieces, lines, weights);
-    assert(actual.piece == expected && actual.value == minimum);
+    return {static_cast<rules::Piece>(expected), minimum};
+}
+
+void checkEnumeration(const rules::Board& board, const bag::Bag& pieces, int lines,
+                      int depth = 1, const eval::Weights& weights = {}) {
+    const auto counts = pieces.counts();
+    search::SearchStats full, pruned;
+    const auto expected = enumerate(board, pieces.k(), counts, lines, depth, weights, full);
+    const auto actual = search::minimax(board, pieces, lines, depth, weights, &pruned);
+    assert(actual.piece == expected.piece && actual.value == expected.value);
+    assert(pruned.bfsCalls <= full.bfsCalls && pruned.simulatedMoves <= full.simulatedMoves);
     assert(pieces.counts() == counts);
+}
+
+void testAlphaBeta() {
+    // 空盘两回合没有通关或必死分支。这里减少的工作量来自 Alpha-Beta。
+    const rules::Board empty{};
+    const bag::Bag bag7(1);
+    search::SearchStats full, pruned;
+    const auto expected = enumerate(empty, 1, bag7.counts(), 0, 2, {}, full);
+    const auto actual = search::minimax(empty, bag7, 0, 2, {}, &pruned);
+    assert(actual.piece == expected.piece && actual.value == expected.value);
+    assert(pruned.bfsCalls > 0 && pruned.bfsCalls < full.bfsCalls);
+    assert(pruned.simulatedMoves > 0 && pruned.simulatedMoves < full.simulatedMoves);
+    std::cout << "empty 7-bag, depth 2: BFS " << full.bfsCalls << " -> " << pruned.bfsCalls
+              << ", moves " << full.simulatedMoves << " -> " << pruned.simulatedMoves << '\n';
+
+    // 所有落点同分，等号触发剪枝仍应保留第一个合法形状。
+    const eval::Weights zero{0, 0, 0, 0, 0, 0, 0, 0, 0};
+    const auto partial = makeBag(2, {0, 1, 0, 2, 0, 1, 0});
+    checkEnumeration(empty, partial, 0, 2, zero);
+    rules::Board board{};
+    board[37] = 0b0000010000;
+    board[38] = 0b1010011010;
+    board[39] = 0b1111011111;
+    checkEnumeration(board, bag::Bag(0), 23, 2);
+    checkEnumeration(board, partial, 149, 2);
+    checkEnumeration(board, makeBag(1, {0, 0, 0, 1, 0, 0, 0}), 10, 2);
+    checkEnumeration(board, makeBag(2, {1, 0, 0, 2, 0, 0, 0}), 23, 3);
+    board[20] = 1u << 3;
+    checkEnumeration(board, bag7, 0, 2);
 }
 
 void testMinimax() {
@@ -149,5 +195,6 @@ int main() {
     testRefill();
     testGoal();
     testTwoRounds();
+    testAlphaBeta();
     std::cout << "dealer search tests passed\n";
 }
