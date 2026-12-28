@@ -54,7 +54,11 @@ main{display:grid;grid-template-columns:174px auto 174px;gap:20px;width:max-cont
       <div class="bag-option" id="bag-option">
         <label for="dealer-mode">发块</label>
         <select id="dealer-mode"><option value="minimax">对抗</option><option value="random">随机</option></select>
-        <select id="depth" aria-label="搜索回合数"><option value="1">1 回合</option><option value="2">2 回合</option></select>
+        <select id="depth" aria-label="搜索回合数">
+          <option value="1">1 回合</option>
+          <option value="2">2 回合</option>
+          <option value="3">3 回合</option>
+        </select>
         <p id="dealer-hint"></p>
         <label for="bag-k">每种块份数 K</label> <input id="bag-k" type="number" min="0" step="1" required inputmode="numeric"> <output id="bag-label" for="bag-k"></output><p>0 无约束 · 1 七袋 · 2 十四袋</p>
       </div>
@@ -390,7 +394,9 @@ function render() {
   }
   if(changed){panelState();previousMode=game.mode;}
   if(game.mode==="playing"){
-    const status=game.dealing?"等待 Python 发块…":"进行中";
+    const status=game.dealing
+      ? (game.dealerMode==="minimax"?game.depth+" 回合搜索中…":"等待发块…")
+      : "进行中";
     if(element("status").textContent!==status) element("status").textContent=status;
   }
   for(const id of ["score","level","lines"]){

@@ -3,7 +3,7 @@
 // 由 policy.py 启动并常驻，通过标准输入 / 输出通信，一行请求对应一行回复：
 //
 //   请求  DEAL_K 或 MIN_K，后接 <K> <累计消行> <I J L O S T Z 七个计数> <盘面>
-//         DEAL_K 按份数随机抽取。MIN_K 可在盘面后附加搜索回合数 1 或 2，默认 1。
+//         DEAL_K 按份数随机抽取。MIN_K 可在盘面后附加搜索回合数 1 至 3，默认 1。
 //         盘面：40 行 × 10 列共 400 个字符，从上到下逐行排列，'.' 为空，'#' 为已锁定的块
 //   回复  OK <块字母>
 //         ERR <原因>
@@ -61,11 +61,11 @@ bool parseRequest(const std::string& line, Request& req, std::string& error) {
     }
     std::string extra;
     if (req.minimax && (in >> extra)) {
-        if (extra != "1" && extra != "2") {
-            error = "搜索回合数应为 1 或 2";
+        if (extra.size() != 1 || extra[0] < '1' || extra[0] > '3') {
+            error = "搜索回合数应为 1 至 3 的整数";
             return false;
         }
-        req.depth = extra == "2" ? 2 : 1;
+        req.depth = extra[0] - '0';
     }
     if (in >> extra) {
         error = "请求字段过多";
