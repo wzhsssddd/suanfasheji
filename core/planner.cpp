@@ -1,5 +1,6 @@
-// 七袋规划。玩家 MAX 来自 ka1shu1/eval。发牌、复评及缓存由 AI 辅助编写。
+// 发块规划。玩家 MAX 来自 ka1shu1/eval。发牌、复评及缓存由 AI 辅助编写。
 #include "planner.h"
+#include "bag.h"
 #include "search.h"
 
 #include <algorithm>
@@ -418,16 +419,32 @@ int beamGap(const Board& board, const std::string& order, int lines, int width) 
 }
 
 Decision Planner::decide(Request req) {
-    if (req.bag.empty() || req.bag.size() > rules::kPieceCount ||
+    if (req.bag.empty() || req.bag.size() > rules::kPieceCount * bag::kMaxK ||
         req.committed.size() > 6 || req.lines < 0 || req.lines >= kGoal)
         throw std::invalid_argument("invalid bag, preview or lines");
+    const bool deep = req.mode == Mode::Minimax2 || req.mode == Mode::Minimax3;
+    if (req.bagK != 1 && !deep && req.mode != Mode::Minimax && req.mode != Mode::Random)
+        throw std::invalid_argument("whole-bag planning requires K=1");
     validate(req.bag);
     validate(req.committed);
     if (req.held != '-' && rules::pieceFromChar(req.held) < 0)
         throw std::invalid_argument("invalid hold");
+    bag::Bag pieces(req.bagK);
+    bag::Counts counts{};
+    for (char c : req.bag) ++counts[rules::pieceFromChar(c)];
+    if (!pieces.restore(counts)) throw std::invalid_argument("invalid bag counts");
+
+    // 随机模式按剩余份数抽样，不需要模拟活动块和预览队列。
+    if (req.mode == Mode::Random) {
+        suffix_.clear();
+        static thread_local std::mt19937 rng(std::random_device{}());
+        Decision random;
+        random.order = rules::kPieceChars[pieces.sample(rng)];
+        return random;
+    }
+    // 每种形状只搜索一次。跨袋递归仍使用含所有剩余份数的 pieces。
     std::sort(req.bag.begin(), req.bag.end());
-    if (std::adjacent_find(req.bag.begin(), req.bag.end()) != req.bag.end())
-        throw std::invalid_argument("duplicate piece in bag");
+    req.bag.erase(std::unique(req.bag.begin(), req.bag.end()), req.bag.end());
 
     Search searcher(req.evaluation);
     auto& out = searcher.result;
@@ -463,6 +480,10 @@ Decision Planner::decide(Request req) {
         out.reused = true;
     } else if (req.mode == Mode::Minimax) {
         out.order = searcher.minimax(root, req.bag);
+    } else if (deep) {
+        const int depth = req.mode == Mode::Minimax2 ? 2 : 3;
+        const auto choice = search::minimax(root.board, pieces, root.lines, depth);
+        out.order = rules::kPieceChars[choice.piece];
     } else if (req.mode == Mode::Rollout) {
         out.order = searcher.rollout(root, req.bag);
     } else if (req.mode == Mode::Gap) {
