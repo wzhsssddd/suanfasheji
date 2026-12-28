@@ -188,6 +188,47 @@ void testTwoRounds() {
     } catch (const std::invalid_argument&) {}
 }
 
+void testMaxOrdering() {
+    // 底行左侧缺两格，袋中只剩 I 和 O。只按最后一步的落点高度打分。
+    rules::Board board{};
+    board[39] = 0b1111111100;
+    const auto io = makeBag(1, {1, 0, 0, 1, 0, 0, 0});
+    const eval::Weights low{-1, 0, 0, 0, 0, 0, 0, 0, 0};
+    const auto iMoves = reach::findPlacements(board, rules::I);
+    const auto oMoves = reach::findPlacements(board, rules::O);
+    assert(oMoves.front().pose.x != 0);
+    search::SearchStats stats;
+    const auto choice = search::minimax(board, io, 0, 2, low, &stats);
+    // 先发 I 时，第二步 O 最低高度为 0.5，故 beta 为 -0.5。
+    // 先发 O 时，排序把最左侧的消行落点提前，第二步 I 就能平放到底，立即剪枝。
+    assert(choice.piece == rules::I && choice.value == -0.5);
+    assert(stats.orderingScores == iMoves.size() + oMoves.size());
+    assert(stats.bfsCalls == 2 + iMoves.size() + 1);
+    checkEnumeration(board, io, 0, 2, low);
+
+    // 单回合无需预排序。同分时玩家仍选 BFS 第一个落点。
+    const eval::Weights zero{0, 0, 0, 0, 0, 0, 0, 0, 0};
+    const auto tie = search::minimax(board, io, 0, 1, zero, &stats);
+    assert(tie.piece == rules::I && stats.orderingScores == 0);
+    const auto player = search::bestPlacement(board, rules::O, {}, zero);
+    assert(player.placement && player.placement->pose.x == oMoves.front().pose.x);
+}
+
+void testThirdRoundTerminals() {
+    const auto ooo = makeBag(3, {0, 0, 0, 3, 0, 0, 0});
+    rules::Board board{};
+    board[39] = 0b1111000000;  // 恰好需要三个 O 才能消完最后一行
+    assert(std::isfinite(search::minimax(board, ooo, 149, 2).value));
+    assert(search::minimax(board, ooo, 149, 3).value == inf);
+    checkEnumeration(board, ooo, 149, 3);
+
+    board = {};
+    board[20] = 1u << 3;  // 直到第三个 O 取走后补袋，才能发无法出生的 I
+    assert(std::isfinite(search::minimax(board, ooo, 0, 2).value));
+    assert(search::minimax(board, ooo, 0, 3).value == -inf);
+    checkEnumeration(board, ooo, 0, 3);
+}
+
 }  // namespace
 
 int main() {
@@ -196,5 +237,7 @@ int main() {
     testGoal();
     testTwoRounds();
     testAlphaBeta();
+    testMaxOrdering();
+    testThirdRoundTerminals();
     std::cout << "dealer search tests passed\n";
 }

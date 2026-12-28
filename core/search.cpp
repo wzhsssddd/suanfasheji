@@ -25,20 +25,61 @@ std::optional<double> terminalValue(const eval::MoveResult& result, const Contex
     return std::nullopt;
 }
 
-// MAX 只负责选择落点。evaluate 决定落地以后看当前得分还是下一回合。
-template <class Evaluate>
-Choice maximize(const rules::Board& board, int type, Window window, SearchStats* stats,
-                Evaluate evaluate) {
+// 最后一回合直接按 BFS 顺序评分，达到 beta 就能省去其余落点的模拟和评分。
+Choice maximizeLeaf(const rules::Board& board, int type, const Context& context,
+                    const eval::Weights& weights, double beta, SearchStats* stats) {
     Choice best;
     if (stats) ++stats->bfsCalls;
     for (const auto& placement : reach::findPlacements(board, type)) {
         if (stats) ++stats->simulatedMoves;
         const auto result = eval::simulateMove(board, placement.pose);
-        const double value = evaluate(result, window);
+        const double value = leafValue(result, context, weights);
         // BFS 已按操作步数排序。即使所有落点都必死，也保留第一个可达落点。
         if (!best.placement || value > best.value) best = {placement, value};
-        // 玩家能拿到至少 beta 分，发块方已有更好或同分的选择。
-        window.alpha = std::max(window.alpha, best.value);
+        if (best.value >= beta) break;
+    }
+    return best;
+}
+
+DealerChoice minimize(const rules::Board& board, const bag::Bag& pieces, int lines,
+                      int depth, const eval::Weights& weights, Window window, SearchStats* stats);
+
+// 中间回合的 MAX 只向上返回分值。先试单步评分高的落点，尽早提高 alpha。
+double maximize(const rules::Board& board, int type, const bag::Bag& next, int lines,
+                int depth, const eval::Weights& weights, Window window, SearchStats* stats) {
+    const Context context{lines, next.candidates()};
+    if (depth == 1) return maximizeLeaf(board, type, context, weights, window.beta, stats).value;
+
+    struct RankedMove {
+        double priority;
+        rules::Board after;
+        int lines;
+    };
+    if (stats) ++stats->bfsCalls;
+    const auto placements = reach::findPlacements(board, type);
+    std::vector<RankedMove> moves;
+    moves.reserve(placements.size());
+    for (const auto& placement : placements) {
+        if (stats) ++stats->simulatedMoves;
+        const auto move = eval::simulateMove(board, placement.pose);
+        if (auto end = terminalValue(move, context)) {
+            if (*end == kInfinity) return kInfinity;
+            continue;  // 必死落点无法提高 MAX 的分值
+        }
+        if (stats) ++stats->orderingScores;
+        moves.push_back({eval::score(move, weights), move.after, lines + move.clearedLines});
+    }
+    // 预估同分时保留原来的 BFS 顺序。
+    std::stable_sort(moves.begin(), moves.end(), [](const RankedMove& a, const RankedMove& b) {
+        return a.priority > b.priority;
+    });
+
+    double best = -kInfinity;  // 无法出生，或所有落点都必死
+    for (const auto& move : moves) {
+        // priority 只决定顺序，真正的分值来自下一回合。
+        const auto reply = minimize(move.after, next, move.lines, depth - 1, weights, window, stats);
+        best = std::max(best, reply.value);
+        window.alpha = std::max(window.alpha, best);
         if (window.alpha >= window.beta) break;
     }
     return best;
@@ -52,16 +93,8 @@ DealerChoice minimize(const rules::Board& board, const bag::Bag& pieces, int lin
     for (auto piece : candidates) {
         auto next = pieces;
         next.take(piece);  // 只修改分支副本，取走最后一块会自动补袋
-        const Context context{lines, next.candidates()};
-        const auto evaluate = [&](const eval::MoveResult& move, Window child) {
-            if (depth == 1) return leafValue(move, context, weights);
-            if (auto end = terminalValue(move, context)) return *end;
-            // 一次发块、落块都完成后才减深度。中间盘面不累加分数。
-            return minimize(move.after, next, lines + move.clearedLines, depth - 1,
-                            weights, child, stats).value;
-        };
-        const auto best = maximize(board, piece, window, stats, evaluate);
-        if (best.value < worst.value) worst = {piece, best.value};
+        const double value = maximize(board, piece, next, lines, depth, weights, window, stats);
+        if (value < worst.value) worst = {piece, value};
         // 发块方能把分数压到 alpha 以下或相等，玩家已有不差的落点。
         window.beta = std::min(window.beta, worst.value);
         if (window.alpha >= window.beta) break;
@@ -79,9 +112,7 @@ double leafValue(const eval::MoveResult& result, const Context& context,
 
 Choice bestPlacement(const rules::Board& board, int type, const Context& context,
                      const eval::Weights& weights) {
-    return maximize(board, type, {}, nullptr, [&](const eval::MoveResult& move, Window) {
-        return leafValue(move, context, weights);
-    });
+    return maximizeLeaf(board, type, context, weights, kInfinity, nullptr);
 }
 
 DealerChoice minimax(const rules::Board& board, const bag::Bag& pieces, int lines,

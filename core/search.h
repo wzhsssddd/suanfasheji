@@ -41,6 +41,7 @@ struct DealerChoice {
 struct SearchStats {
     std::size_t bfsCalls = 0;        // 为候选形状生成落点的次数
     std::size_t simulatedMoves = 0;  // 实际模拟的落点数，包含中间回合
+    std::size_t orderingScores = 0;  // 中间回合为落点排序计算的单步评分次数
 };
 
 // 无预览、无暂存。pieces 是发块前的非空袋，平分时按 IJLOSTZ 顺序选择。
