@@ -14,7 +14,7 @@ FEATURES = ("landing", "eroded", "rows", "columns", "holes", "wells", "depth", "
 METHODS = ("all", "top6", "mix", "random6")
 
 
-def read_game(path):
+def read_game(path, window=21):
     """严格读取单局记录，拒绝中断的实验和缺失的配对分支。"""
     rows = path.read_text(encoding="ascii").splitlines()
     if not rows or not rows[0].startswith("G ") or not rows[-1].startswith("C "):
@@ -38,6 +38,10 @@ def read_game(path):
             point["moves"].append(dict(rank=rank, pose=f"{rotation}/{x}/{y}", mix=mix,
                                        random6=random, dead=dead, end=(lines, locks),
                                        features=tuple(map(float, t[9:]))))
+        elif tag == "N":
+            best, a, b = t
+            point["excluded"] = {a, b}
+            point["winner"] = int(best)
         elif tag == "P":
             rank, piece, lines, locks = t
             pair = point["pairs"].setdefault(int(rank), {})
@@ -46,14 +50,14 @@ def read_game(path):
             pair[piece] = int(lines), int(locks)
         else:
             raise ValueError(f"不认识的记录 {tag}")
-    expected = 0 if game["lines"] >= 150 else min(21, game["locks"] - 7)
+    expected = 0 if game["lines"] >= 150 else min(window, game["locks"] - 7)
     if [p["back"] for p in points] != list(range(1, expected+1)):
         raise ValueError("复盘窗口不完整")
     for p in points:
         if p["moves"][0]["end"] != (game["lines"], game["locks"]):
             raise ValueError("原落点未能复现整局")
         for pair in p["pairs"].values():
-            if sorted(pair) != sorted(p["bag"]):
+            if sorted(pair) != sorted(set(p["bag"]) - p.get("excluded", set())):
                 raise ValueError("强制下一块与剩余袋不一致")
     return game, points
 

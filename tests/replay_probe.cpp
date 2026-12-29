@@ -13,6 +13,7 @@
 
 namespace {
 constexpr int goal = 150;
+enum class Mode { Audit, Train, Paired, Score };
 struct State {
     rules::Board board{};
     std::string bag = rules::kPieceChars;
@@ -48,13 +49,14 @@ struct Candidate {
 
 class Experiment {
     eval::Weights weights;
+    Mode mode;
     dealer::Planner planner;
     // 只缓存从该状态继续正常对抗的终局。强制下一块时先执行它，再查缓存。
     using Key = std::tuple<rules::Board, std::string, int, int>;
     std::map<Key, End> cache;
     long long placed = 0, maxCalls = 0, plans = 0;
 
-    char deal(const State& s) {
+    std::string plan(const State& s) {
         dealer::Request r;
         r.mode = dealer::Mode::Exact;
         r.board = s.board;
@@ -64,7 +66,7 @@ class Experiment {
         const auto d = planner.decide(r);
         maxCalls += d.maxCalls;
         ++plans;
-        return d.order.at(0);
+        return d.order;
     }
 
     void lock(State& s, const eval::MoveResult& m) {
@@ -85,15 +87,25 @@ class Experiment {
         lock(s, move);
     }
 
+    // 已知玩家权重时，Exact 的最优序列在玩家按预测落点行动时具有最优后缀。
+    // 仅在同一段连续贪心对抗中复用。每次改放或强制换块后从空计划重新搜索。
+    char nextPiece(const State& s, std::string& pending) {
+        if (pending.empty() || mode == Mode::Audit) pending = plan(s);
+        const char piece = pending.at(0);
+        pending.erase(0, 1);
+        return piece;
+    }
+
     End finish(State s) {
         std::vector<Key> path;
+        std::string pending;
         End result{};
         while (!s.done()) {
             Key key{s.board, s.bag, s.lines, s.locks};
             auto it = cache.find(key);
             if (it != cache.end()) { result = it->second; break; }
             path.push_back(key);
-            play(s, deal(s));
+            play(s, nextPiece(s, pending));
         }
         if (s.done()) result = {s.lines, s.locks};
         for (const auto& key : path) cache.emplace(key, result);
@@ -134,6 +146,11 @@ class Experiment {
     void review(const Frame& f, int back, unsigned seed, End original) {
         std::mt19937 rng(seed + back);
         auto v = choices(f, rng);
+        if (mode != Mode::Audit) {
+            v.erase(std::remove_if(v.begin()+1, v.end(), [](const Candidate& c) {
+                return !c.mix;
+            }), v.end());
+        }
         State next = f.before;
         next.take(f.piece);
         std::cout << "S " << back << ' ' << f.before.lines << ' ' << f.piece << ' '
@@ -159,7 +176,18 @@ class Experiment {
                       << ' ' << b.cumulativeWells << ' ' << b.holeDepth << ' ' << b.rowsWithHoles << '\n';
         }
 
-        // 对每个胜出点强制相同的合法下一块，之后恢复逐次 Exact。多个策略选中同一点只算一次。
+        if (mode == Mode::Train) return;
+        if (mode == Mode::Paired) {
+            // 差值法的复验排除两边自然选中的首块，防止筛选用过的续路再充当验证。
+            const int best = winners[0];
+            if (!best || v[best].after.done()) return;
+            const char a = plan(v[0].after).at(0), b = plan(v[best].after).at(0);
+            std::cout << "N " << best << ' ' << a << ' ' << b << '\n';
+            next.bag.erase(std::remove_if(next.bag.begin(), next.bag.end(),
+                           [&](char c) { return c == a || c == b; }), next.bag.end());
+            std::fill(winners, winners+4, best);
+        }
+        // 对每个胜出点强制相同的合法下一块，之后恢复 Exact。多个策略选中同一点只算一次。
         for (char piece : next.bag) {
             for (int i = 0; i < int(v.size()); ++i) {
                 if (i && std::find(winners, winners+4, i) == winners+4) continue;
@@ -173,20 +201,21 @@ class Experiment {
     }
 
 public:
-    explicit Experiment(eval::Weights w) : weights(w) {}
+    Experiment(eval::Weights w, Mode m) : weights(w), mode(m) {}
 
-    void run(unsigned id, unsigned seed) {
-        // 和 match_trace.cpp 同一首袋生成规则。首袋完全固定，不纳入可修改的决策。
-        std::mt19937 rng(20261227u + id);
-        std::string opening = rules::kPieceChars;
-        for (int i = 6; i > 0; --i) std::swap(opening[i], opening[rng() % (i+1)]);
+    void run(unsigned id, unsigned seed, const std::string& opening) {
+        auto sorted = opening;
+        std::sort(sorted.begin(), sorted.end());
+        if (sorted != rules::kPieceChars) throw std::invalid_argument("invalid opening");
         State s;
         for (char c : opening) play(s, c);
         std::vector<Frame> log;
-        while (!s.done()) play(s, deal(s), &log);
+        std::string pending;
+        while (!s.done()) play(s, nextPiece(s, pending), &log);
         std::cout << "G " << id << ' ' << opening << ' ' << s.lines << ' ' << s.locks << '\n';
-        if (s.dead) {
-            for (int back = 1; back <= std::min(21, int(log.size())); ++back)
+        if (s.dead && mode != Mode::Score) {
+            const int window = mode == Mode::Audit ? 21 : 14;
+            for (int back = 1; back <= std::min(window, int(log.size())); ++back)
                 review(log[log.size()-back], back, seed + id * 31u, {s.lines, s.locks});
         }
         std::cout << "C " << placed << ' ' << plans << ' ' << maxCalls << '\n';
@@ -195,8 +224,16 @@ public:
 } // namespace
 
 int main(int argc, char** argv) try {
+    Mode mode = Mode::Audit;
+    if (argc > 1) {
+        const std::string option = argv[1];
+        if (option == "--train") mode = Mode::Train;
+        if (option == "--paired") mode = Mode::Paired;
+        if (option == "--score") mode = Mode::Score;
+        if (mode != Mode::Audit) { ++argv; --argc; }
+    }
     if (argc != 3 && argc != 11)
-        throw std::invalid_argument("usage: replay_probe id seed [8 player weights]");
+        throw std::invalid_argument("usage: replay_probe (id | --train/--paired/--score opening) seed [8 player weights]");
     eval::Weights w;
     if (argc == 11) {
         double* fields[] = {&w.landingHeight, &w.erodedPieceCells, &w.rowTransitions, &w.columnTransitions,
@@ -206,7 +243,16 @@ int main(int argc, char** argv) try {
             if (!std::isfinite(*fields[i])) throw std::invalid_argument("invalid weight");
         }
     }
-    Experiment(w).run(std::stoul(argv[1]), std::stoul(argv[2]));
+    unsigned id = 0;
+    std::string opening = argv[1];
+    if (mode == Mode::Audit) {
+        // 保留与 match_trace.cpp 一致的编号及随机首袋。
+        id = std::stoul(argv[1]);
+        std::mt19937 rng(20261227u + id);
+        opening = rules::kPieceChars;
+        for (int i = 6; i > 0; --i) std::swap(opening[i], opening[rng() % (i+1)]);
+    }
+    Experiment(w, mode).run(id, std::stoul(argv[2]), opening);
 } catch (const std::exception& e) {
     std::cerr << e.what() << '\n';
     return 1;
