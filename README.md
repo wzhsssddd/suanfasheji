@@ -231,6 +231,24 @@ python tests/learn_weights.py --out ../tetris_research/train-demo --batches 3 --
 
 按首袋实际排列去重并排除仓库中两份历史对照表的开局。其他历史开局可通过 `--exclude` 传入文本文件，每行一个七块排列。不同实验使用独立目录和种子，并排除用过的最终测试开局。输出包括数据划分 `config.json`、候选 `candidates.csv`、更新记录 `history.csv`、权重 `weights.csv` 和逐局明细 `outcomes.csv`。同目录重复执行会复用已完成的模拟。完整运行需要数分钟至数十分钟。
 
+### 单项回退审查与五组对照
+
+**三个种子、每组 192 局的终测中，随机搜索平均消行最高，达到 11.99 行。** 随机起点加复盘和审查为 11.44 行，纯复盘 10.15 行，复盘加审查 10.07 行，论文原权重 8.67 行。审查能发现部分消行贡献权重偏高的更新，本轮没有观察到它稳定提高终测成绩。网页默认权重保持不变。
+
+[审查实验](tests/audit_weights.py) 复用上面的岭回归和 Exact。选出步长后，用新一批 64 个首袋比较完整候选与八个单项回退版本。只看平均增益最大的一项，增益严格超过配对标准误就退回该项，否则保留完整候选。再换 64 个首袋和旧权重比较，整组提升也要超过配对标准误才更新。
+
+五组分别为论文原权重、随机搜索、复盘学习、复盘加审查、随机起点加复盘和审查。每个种子每种训练方法共用 27 万次模拟锁定的上限。不同方法可能提前停止，随机起点的筛选成本计入所在组。每个种子留出 64 个首袋，只在该种子的权重全部确定后做终测。
+
+```powershell
+# 复现三个种子，使用独立的结果目录。依赖 g++、Python 和 NumPy。
+python tests/audit_weights.py --out ../tetris_research/audit-repeat --jobs 4
+
+# 仅从已有结果重算汇总
+python tests/audit_weights.py --out ../tetris_research/audit-repeat --summarize
+```
+
+可用 `--seeds 20261230` 单独复现首个种子，汇总时也传入同样的种子列表。默认排除仓库历史对照和上轮训练用过的首袋，`--exclude` 可追加历史清单。详见[实验报告](tests/玩家权重逐项审查.md)、[终测逐局数据](tests/audit_matches.csv)和[各组最终权重](tests/audit_final_weights.csv)。
+
 ## 代码与接口
 
 | 入口 | 职责 |
