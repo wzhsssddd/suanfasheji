@@ -6,7 +6,7 @@
 
 ## 快速开始
 
-在 Windows 上准备 Python 3（建议 3.8 或更新版本）和支持 C++17 的 MinGW g++。确保 PowerShell 能识别 `python` 和 `g++`。游戏只用 Python 标准库，整局实验另需 Node.js。
+在 Windows 上准备 Python 3（建议 3.8 或更新版本）和支持 C++17 的 MinGW g++。确保 PowerShell 能识别 `python` 和 `g++`。游戏只用 Python 标准库，整局实验另需 Node.js。权重学习实验另需 NumPy，用 `pip install numpy` 安装。
 
 在包含本文件的项目根目录运行以下两条命令。
 
@@ -247,7 +247,7 @@ python tests/audit_weights.py --out ../tetris_research/audit-repeat --jobs 4
 python tests/audit_weights.py --out ../tetris_research/audit-repeat --summarize
 ```
 
-可用 `--seeds 20261230` 单独复现首个种子，汇总时也传入同样的种子列表。默认排除仓库历史对照和上轮训练用过的首袋，`--exclude` 可追加历史清单。详见[实验报告](tests/玩家权重逐项审查.md)、[终测逐局数据](tests/audit_matches.csv)和[各组最终权重](tests/audit_final_weights.csv)。
+三个种子全部跑完耗时较长，建议先只跑一个种子。可用 `--seeds 20261230` 单独复现首个种子，汇总时也传入同样的种子列表。默认排除仓库历史对照和上轮训练用过的首袋，`--exclude` 可追加历史清单。详见[实验报告](tests/玩家权重逐项审查.md)、[终测逐局数据](tests/audit_matches.csv)和[各组最终权重](tests/audit_final_weights.csv)。
 
 ## 代码与接口
 
