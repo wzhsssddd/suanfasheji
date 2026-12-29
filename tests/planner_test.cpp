@@ -24,8 +24,8 @@ Request example() {
     return r;
 }
 
-double put(Request& r, char c) {
-    const auto choice = search::bestPlacement(r.board, rules::pieceFromChar(c), {r.lines, {}});
+double put(Request& r, char c, const eval::Weights& weights = {}) {
+    const auto choice = search::bestPlacement(r.board, rules::pieceFromChar(c), {r.lines, {}}, weights);
     assert(choice.placement);
     const auto m = eval::simulateMove(r.board, choice.placement->pose);
     assert(!m.lockOut);
@@ -93,6 +93,27 @@ void testExact() {
         r.evaluation = dealer::Evaluation::MaxBoard;
         assert(Planner{}.decide(r).order == boardBest.second);
     }
+}
+
+// Exact 可以知道玩家的权重，但对终盘的排序仍用原始标准。
+void testExactPlayer() {
+    auto r = example();
+    r.mode = Mode::Exact;
+    r.bag = "IJLOS";
+    const auto original = Planner{}.decide(r).order;
+    r.exactPlayer.landingHeight = -2;
+    r.exactPlayer.holes = -150;
+    r.exactPlayer.erodedPieceCells = 0;
+    auto seq = r.bag;
+    std::tuple<int, int, double, std::string> best{999, 0, 0, ""};
+    do {
+        auto end = r;
+        for (char c : seq) put(end, c, r.exactPlayer);
+        best = std::min(best, std::make_tuple(end.lines, -eval::extractFeatures(end.board).holes,
+                                              eval::boardScore(end.board), seq));
+    } while (std::next_permutation(seq.begin(), seq.end()));
+    assert(Planner{}.decide(r).order == std::get<3>(best));
+    assert(original != std::get<3>(best));
 }
 
 // 在小袋上独立全枚举所有可达摆法，核对可行下界和跨所有排列的上界。
@@ -267,6 +288,7 @@ void testTerminal() {
 int main() {
     testTrap();
     testExact();
+    testExactPlayer();
     testGap();
     testReplan();
     testHoles();
