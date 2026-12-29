@@ -46,6 +46,15 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual(data["summary"]["exact"]["best"], 2300)
         self.assertEqual(data["totals"]["exact"]["games"], 12)
 
+    def test_separate_bag_rules(self):
+        for k in (0, 1, 2):
+            self.history.record(dict(match(k), strategy="minimax3", bagK=k))
+        totals = self.history.snapshot()["totals"]
+        self.assertEqual(set(totals), {"minimax3", "minimax3@0", "minimax3@2"})
+        self.assertTrue(all(item["games"] == 1 for item in totals.values()))
+        with self.assertRaises(ValueError):
+            self.history.record(dict(match(1), strategy="exact", bagK=2))
+
     def test_bad_match(self):
         for field, value in [("score", -1), ("pieces", True), ("lines", 150),
                              ("strategy", "wrong"), ("result", "won"), ("result", "paused"),

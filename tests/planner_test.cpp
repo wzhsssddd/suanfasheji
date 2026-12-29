@@ -201,6 +201,46 @@ void testHoles() {
     assert(dealer::advanceHoles(dealer::holeMask(b), b, p, m.after) == Board{});
 }
 
+void testMultiRound() {
+    // 预测活动块和预览后，Planner 必须与直接搜索同一盘面、同一袋子的结果一致。
+    Planner planner;
+    for (const auto mode : {Mode::Minimax2, Mode::Minimax3}) {
+        Request r = example();
+        r.mode = mode;
+        r.committed = "TJ";
+        auto predicted = r;
+        for (char c : r.committed) put(predicted, c);
+        for (const auto k : {1, 2, 10}) {
+            r.bagK = k;
+            r.bag = k == 1 ? "OI" : "OII";
+            bag::Bag pieces(k);
+            const bool valid = pieces.restore({k == 1 ? 1 : 2, 0, 0, 1, 0, 0, 0});
+            assert(valid);
+            const int depth = mode == Mode::Minimax2 ? 2 : 3;
+            const auto direct = search::minimax(predicted.board, pieces, predicted.lines, depth);
+            const auto out = planner.decide(r);
+            assert(!out.reused && out.order == std::string(1, rules::kPieceChars[direct.piece]));
+        }
+    }
+    Request r;
+    r.bagK = 0;
+    r.bag = rules::kPieceChars;
+    r.mode = Mode::Minimax2;
+    const auto direct = search::minimax(r.board, bag::Bag(0), 0, 2);
+    assert(planner.decide(r).order.front() == rules::kPieceChars[direct.piece]);
+    r.mode = Mode::Random;
+    r.bagK = 2;
+    r.bag = "OO";
+    assert(planner.decide(r).order == "O");
+    r.bag = "IO";
+    for (auto mode : {Mode::Exact, Mode::Rollout, Mode::Hybrid, Mode::Gap}) {
+        r.mode = mode;
+        bool rejected = false;
+        try { planner.decide(r); } catch (const std::invalid_argument&) { rejected = true; }
+        assert(rejected);
+    }
+}
+
 void testTerminal() {
     Request r;
     r.bag = "OI";
@@ -230,6 +270,7 @@ int main() {
     testGap();
     testReplan();
     testHoles();
+    testMultiRound();
     testTerminal();
     std::cout << "planner tests passed\n";
 }

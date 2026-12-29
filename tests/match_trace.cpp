@@ -109,7 +109,7 @@ int main(int argc, char** argv) {
         }
         return 0;
     }
-    if (start < 0 || end < start || (group != "live" && group != "original" &&
+    if (start < 0 || end < start || (group != "live" && group != "deep" && group != "original" &&
         group != "max" && group != "board" && group != "gap")) return 1;
     for (int i = start; i <= end; ++i) {
         if (group != "gap") {
@@ -121,6 +121,11 @@ int main(int argc, char** argv) {
             play(i, "exact" + suffix, Mode::Exact, evaluation);
             play(i, "hybrid" + suffix, Mode::Hybrid, evaluation);
         }
-        if (group == "gap" || group == "live") play(i, "gap", Mode::Gap, Evaluation::Original);
+        if (group == "gap" || group == "live" || group == "deep")
+            play(i, "gap", Mode::Gap, Evaluation::Original);
+        if (group == "deep") {
+            play(i, "minimax2", Mode::Minimax2, Evaluation::Original);
+            play(i, "minimax3", Mode::Minimax3, Evaluation::Original);
+        }
     }
 }

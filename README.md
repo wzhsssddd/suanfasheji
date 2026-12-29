@@ -2,7 +2,7 @@
 
 在经典 150 行马拉松中，玩家决定**怎么摆**，发牌员决定**下一块给什么**。默认采用七袋规则，每袋的 I、J、L、O、S、T、Z 各出现一次。发牌员只能调整剩余方块的顺序，不能更改落点、消行或计分规则。
 
-[快速开始](#快速开始) · [五种发牌策略](#五种发牌策略) · [实验结果](#实验结果) · [测试与复现](#测试与复现) · [算法原理](#算法原理) · [代码与接口](#代码与接口) · [来源与分工](#来源与分工)
+[快速开始](#快速开始) · [八种发牌策略](#八种发牌策略) · [实验结果](#实验结果) · [测试与复现](#测试与复现) · [算法原理](#算法原理) · [代码与接口](#代码与接口) · [来源与分工](#来源与分工)
 
 ## 快速开始
 
@@ -16,7 +16,7 @@ python run.py
 ```
 
 1. 首次运行或修改 C++ 源码后，用 `build.bat` 编译出 `dealer.exe`。之后可直接运行 `python run.py`。
-2. 在自动打开的网页顶部选择“发块策略”，点击“开始游戏”。默认使用 **Exact**。本局开始后策略锁定，出局或通关后可以更换。
+2. 在网页顶部选择发块策略和袋型，点击“开始游戏”。默认使用 **Exact + 标准七袋**。本局开始后设置锁定，可在确认重开或本局结束时改选。
 3. 游玩时保留终端窗口，按 `Ctrl+C` 关闭服务。若浏览器没有自动打开，访问终端打印的本机网址。也可以用 `python run.py --no-browser` 只打印网址。
 
 > 请通过 `run.py` 启动。直接双击 `tetris.html` 时，页面无法取得本机发牌服务和策略配置。
@@ -36,32 +36,39 @@ python run.py
 | 选项 | 默认值 | 作用 |
 | --- | --- | --- |
 | `DEALER_MODE` | `"exact"` | 设置页面初始策略。各页面开局前可单独选择 |
-| `PREVIEW_COUNT` | `0` | 可设为 0 至 5。已展示的方块顺序固定，发牌前先模拟活动块和预览队列 |
-| `USE_SEVEN_BAG` | `True` | 设为 `False` 时每轮都可任选七种块，允许重复，发牌和战绩均使用 Minimax |
+| `PREVIEW_COUNT` | `0` | 对抗策略的预览数，可设为 0 至 5。发牌前先模拟活动块和预览队列 |
+| `RANDOM_PREVIEW_COUNT` | `5` | 随机模式的预览数，可设为 0 至 5 |
+| `BAG_K` | `1` | 可变袋型策略的默认 K，取 0 至 10 的整数 |
+| `USE_SEVEN_BAG` | `True` | 设为 `False` 时固定为无约束，只能选择三种 Minimax 和随机发块。此时若默认策略是整袋规划，启动时选中逐块对抗 |
 
-**战绩**保存在本机项目目录的 `results.sqlite3`，所有页面共用。只记录正常出局或通关的对局。页面显示各策略的累计成绩，并保留所有策略合计最近 20 局的明细。对局中打开战绩会暂停游戏。保存失败时可在战绩面板重试。数据库和编译产物已由 Git 忽略。
+**战绩**保存在本机项目目录的 `results.sqlite3`，所有页面共用。只记录正常出局或通关的对局。新成绩按策略与 K 分开累计，旧版未区分袋型的历史成绩沿用原策略名，与标准七袋合并显示。所有策略合计保留最近 20 局明细。对局中打开战绩会暂停游戏。保存失败时可在战绩面板重试。数据库和编译产物已由 Git 忽略。
 
 **换机演示**时可复制整个项目，在目标电脑重新编译。若使用已编译的程序，请将 `dealer.exe`、`tetris.html`、`run.py`、`policy.py`、`history.py` 放在同一可写目录，并提前验证能启动。若编译时提示无法写入 `dealer.exe`，先关闭使用该目录的游戏进程。
 
 </details>
 
-## 五种发牌策略
+## 八种发牌策略
 
-所有策略共用同一个玩家模型 **MAX**。它枚举当前方块的可达落点，选择一步估分最高的位置。发牌员用这个模型预测玩家，再按各自目标选择方块。真人仍可自由摆放和使用暂存。
+**三种 Minimax 和随机发块**均可选择 K。K=0 时每次七种都可选，允许重复。K=1 是标准七袋，K=2 是十四袋。K 为正时一袋共 7K 块，每种 K 份，取完最后一块立即补满。Rollout、Exact、Hybrid 和 Gap 按每种方块只有一份的规则规划，固定使用标准七袋。
+
+真人可以自由摆放和使用暂存。搜索会考虑已承诺的活动块和预览块，不预测玩家未来的暂存操作。
 
 | 网页选项 | 配置值 | 发牌依据 | 何时重新规划 |
 | --- | --- | --- | --- |
 | Minimax · 逐块对抗 | `minimax` | 让玩家当前最佳落点的估分尽量低 | 每块 |
+| Minimax 2 · 2 回合对抗 | `minimax2` | 交替搜索两次发块与玩家应对 | 每块 |
+| Minimax 3 · 3 回合对抗 | `minimax3` | 搜索三回合，等待期间暂停下落 | 每块 |
 | Rollout · 滚动规划 | `rollout` | 每种首块都试一次，用 Minimax 模拟到袋尾，再比较终盘 | 每块 |
 | Exact · 整袋搜索 | `exact` | 对固定的 MAX 玩家，精确搜索当前剩余袋中按终盘规则最不利的排列 | 每块 |
 | Hybrid · 综合策略 | `hybrid` | 从不同终盘中筛选候选，模拟下一袋，比较玩家恢复能力 | 优先复用计划，状态偏离时重算 |
 | Gap · 贪心损失 | `gap` | 在同一排列下，尽量拉大提前规划与一步贪心的消行差 | 优先复用计划，状态偏离时重算 |
+| Random · 随机发块 | `random` | 按每种形状剩余份数加权抽取，无约束时等概率抽取 | 每次取块 |
 
 想比较整袋搜索和跨袋评估，可以从 **Exact 与 Hybrid** 开始。想研究一步贪心错过了多少可消行机会，可以对比 **Exact 与 Gap**。两项研究的评价指标不同。
 
 ## 实验结果
 
-### 整局压分
+### 原五种策略的整局压分
 
 128 组配对实验中，MAX 从空盘放完相同的随机首袋，各策略从第八块接手，直到出局或达到 150 行。采用七袋、零预览、不使用 Hold 的设置。网页原计分引擎回放每次操作，分数包含共同首袋。**玩家平均分越低，发牌员压分越强。**
 
@@ -102,8 +109,11 @@ python run.py
 整局回放需要 Node.js。建议先做小规模检查，再按报告中的样本量运行。模拟成绩不会写入玩家战绩。
 
 ```powershell
-# 五种网页策略，4 组配对开局，其中 1 组串行复测接口延时
+# 原五种策略，4 组配对开局，其中 1 组串行复测接口延时
 python tests/benchmark_matches.py --games 4 --latency 1 --jobs 4
+
+# 加入 Minimax 2、Minimax 3，共七种确定性策略，仍用相同的一步 MAX 玩家
+python tests/benchmark_matches.py --deep --games 1 --latency 0 --jobs 2
 
 # 主实验，原四策略的三套估值与 Gap，另含标准空盘
 python tests/compare_weights.py --games 128 --jobs 6 --output matches.csv
@@ -112,7 +122,7 @@ python tests/compare_weights.py --games 128 --jobs 6 --output matches.csv
 python tests/compare_weights.py --followup --games 256 --jobs 6 --output followup.csv
 ```
 
-`--games` 指配对开局数，`--jobs` 指模拟并发数。只看成绩时，可在第一条命令中使用 `--latency 0`。复测接口需保持零预览、七袋模式，并确保 `dealer.exe` 与源码版本一致。
+`--games` 指配对开局数，`--jobs` 指模拟并发数。只看成绩时，可使用 `--latency 0`。复测接口需保持零预览、七袋模式，并确保 `dealer.exe` 与源码版本一致。随机发块不参与要求逐块一致的回放。
 
 <details>
 <summary>原四策略的单袋基准与 64 盘实测数据</summary>
@@ -165,7 +175,9 @@ g++ -O3 -std=c++17 tests/benchmark.cpp core/planner.cpp core/rules.cpp core/reac
 
 ### 发牌员如何选顺序
 
-五种策略都由 [planner.cpp](core/planner.cpp) 实现。在一次请求内，相同的棋盘、累计消行和方块共用一次 MAX 计算。Hybrid 和 Gap 还会缓存余下顺序，仅在策略、估值方式、预测盘面、累计消行、暂存和余袋均匹配时复用。
+[planner.cpp](core/planner.cpp) 统一分发策略。原五种策略在一次请求内复用相同棋盘、累计消行和方块的 MAX 结果。Hybrid 和 Gap 还会缓存余下顺序，仅在策略、估值方式、预测盘面、累计消行、暂存和余袋均匹配时复用。
+
+**多回合 Minimax** 调用 [search.cpp](core/search.cpp) 的 `search::minimax`。发块方取最小值，玩家在可达落点中取最大值。每个分支按份数扣块并在袋尾补袋。中间回合用单步分给落点排序，结合 Alpha-Beta 剪枝，最终只回传终局或叶子分值。与原逐块基线相比，多回合版本还检查取块后是否存在无法出生的候选。单步基线保留原逻辑，便于复现旧实验。
 
 **Exact 的搜索范围。** 一整袋最多有 7! = 5040 种排列，共享前缀后至多有 13699 个非根节点。发牌员优先让玩家出局，避免玩家通关。普通终盘依次比较消行更少、空洞更多、棋盘估分更低。只有当前消行已经超过候选界限，且剩余每块即使堆高 4 格也无法触及隐藏区时，才能安全地按行数剪枝。精确性限于给定的 MAX 和当前袋。
 
@@ -193,7 +205,8 @@ g++ -O3 -std=c++17 tests/benchmark.cpp core/planner.cpp core/rules.cpp core/reac
 | [run.py](run.py) · [history.py](history.py) | 启动本机 HTTP 服务，提供发牌与战绩接口，读写 SQLite |
 | [policy.py](policy.py) · [dealer.cpp](core/dealer.cpp) | 校验局面并通过常驻 C++ 进程收发请求 |
 | [rules.cpp](core/rules.cpp) · [reach.cpp](core/reach.cpp) | 游戏规则、碰撞、踢墙、消行、可达落点与操作路径 |
-| [eval.cpp](core/eval.cpp) · [search.cpp](core/search.cpp) | BCTS 估值与 MAX 落点选择 |
+| [eval.cpp](core/eval.cpp) · [search.cpp](core/search.cpp) | BCTS 估值、MAX 落点选择和多回合 Minimax |
+| [bag.h](core/bag.h) | 7K 袋计数、分支取块、补袋与随机抽样 |
 | [planner.cpp](core/planner.cpp) · [planner.h](core/planner.h) | 发牌搜索、跨袋复评、剪枝与缓存 |
 | [tests/](tests/) | 单元测试、完整对局回放、实验脚本、报告与逐局数据 |
 
@@ -204,7 +217,7 @@ g++ -O3 -std=c++17 tests/benchmark.cpp core/planner.cpp core/rules.cpp core/reac
 
 | 方向 | 格式 | 说明 |
 | --- | --- | --- |
-| 请求 | `DEAL <可选块> <盘面> <累计消行> <活动块及预览> <暂存> <模式>` | 活动块排在预览之前。空队列或空暂存写作 `-` |
+| 请求 | `DEAL <剩余块> <盘面> <累计消行> <活动块及预览> <暂存> <模式> [K]` | K 省略时为 1。剩余块每份一个字母，如 `IIS`。K=0 时七种各列一次。活动块排在预览之前。空队列或空暂存写作 `-` |
 | 旧版请求 | `DEAL <可选块> <盘面>` | 默认零行、无预览、无暂存、Hybrid |
 | 正常回复 | `OK <块字母>` | 必须在本次可选集合中 |
 | 错误回复 | `ERR <原因>` | 网页提示错误，终端显示详细信息 |
@@ -213,7 +226,8 @@ g++ -O3 -std=c++17 tests/benchmark.cpp core/planner.cpp core/rules.cpp core/reac
 | 网页字段 | 含义 |
 | --- | --- |
 | `board[y][x]` | 40 行 × 10 列，前 20 行隐藏。按从上到下、从左到右展开为 400 个字符，空格用 `.`，已锁定格用 `#` |
-| `remainingBag` | 尚未承诺的候选方块，如 `IJLOSTZ` |
+| `remainingBag` | 剩余份数大于零的候选形状，每种只列一次 |
+| `bagK`、`bagCounts` | K 和按 IJLOSTZ 排列的七个计数。发入预览时扣除，上场时不重复扣。K=0 时恒为七个 1 |
 | `active`、`next`、`hold` | 活动块、预览队列和暂存块 |
 | `dealerMode`、`lines` | 本局策略和累计消行数 |
 | `score`、`level`、`combo`、`backToBack` | 网页计分状态，当前 C++ 发牌请求未传入这些字段 |
@@ -223,5 +237,6 @@ g++ -O3 -std=c++17 tests/benchmark.cpp core/planner.cpp core/rules.cpp core/reac
 ## 来源与分工
 
 - BFS、规则调整、BCTS、MAX 和原始估值测试来自项目 [ka1shu1/eval 分支的 3b3801f](https://github.com/wzhsssddd/suanfasheji/tree/3b3801ffd70b9f211b8de293f1b87958184cb601)。八项权重参考 [Şimşek 等，2016，图 1](https://proceedings.mlr.press/v48/simsek16.pdf#page=3)。
+- 多回合 Minimax（含 Alpha-Beta 剪枝和落点排序）与 7K 袋来自项目 [ka1shu1/minimax 分支的 80eb519](https://github.com/wzhsssddd/suanfasheji/tree/80eb519b5a922da2b8fb0bbe23e259e5e9e88a7e)。
 - 发牌设计参考 [Opponent-Model Search](https://doi.org/10.1016/S0304-3975(00)00077-3)、[Rollout Algorithms for Combinatorial Optimization](https://www.mit.edu/~dimitrib/rollout.pdf) 和 [MetaOpt](https://www.usenix.org/conference/nsdi24/presentation/namyar-finding)。复评系数、候选数量、束宽、危险高度和预算均为本项目的实验参数。
 - 游戏原型、Python 接口、C++ 通信与规则移植、发牌策略、战绩功能、新增测试和实验分析由 AI 辅助完成。游戏规则资料见 [网页源码](tetris.html)。

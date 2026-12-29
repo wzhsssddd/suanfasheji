@@ -19,7 +19,8 @@ def _validate(data):
     if data.get("strategy") not in tuple(policy.STRATEGIES):
         raise ValueError("策略无效")
     if policy.effective_mode(data["strategy"]) != data["strategy"]:
-        raise ValueError("当前规则只支持逐块对抗")
+        raise ValueError("当前规则不支持该策略")
+    policy.validate_k(data["strategy"], data.get("bagK", 1 if policy.USE_SEVEN_BAG else 0))
     for key, maximum in (("score", 2**31-1), ("lines", 153), ("pieces", 10000)):
         if type(data.get(key)) is not int or not 0 <= data[key] <= maximum:
             raise ValueError("成绩数值无效")
@@ -48,6 +49,10 @@ class History:
         _validate(data)
         # 写入、累计、淘汰在同一个事务内。同局重复提交时不更新任何统计。
         row = dict(data, ended=int(time.time() * 1000), wins=int(data["result"] == "won"))
+        # 沿用标准七袋的历史键，其他袋型单独累计，无须重建旧数据库。
+        k = data.get("bagK", 1 if policy.USE_SEVEN_BAG else 0)
+        if k != 1:
+            row["strategy"] = f'{data["strategy"]}@{k}'
         with closing(sqlite3.connect(self.path)) as db, db:
             inserted = db.execute("""
                 INSERT INTO matches (id, ended, strategy, result, score, lines, pieces)

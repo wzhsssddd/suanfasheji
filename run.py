@@ -70,7 +70,9 @@ class GameHandler(BaseHTTPRequestHandler):
             if self.path == "/api/history":
                 self.history_response(state)
                 return
-            policy.effective_mode(state.get("dealerMode"))
+            mode = policy.effective_mode(state.get("dealerMode"))
+            if "dealerMode" in state and state["dealerMode"] != mode:
+                raise ValueError("当前规则不支持该策略。")
             candidates = state["remainingBag"]
             if not isinstance(candidates, list) or not candidates or any(
                 piece not in ("I", "J", "L", "O", "S", "T", "Z") for piece in candidates
@@ -84,7 +86,10 @@ class GameHandler(BaseHTTPRequestHandler):
         try:
             piece = policy.choose_piece(state)
             if piece not in legal:
-                raise ValueError(f"返回了 {piece!r}，当前可选块为 {', '.join(legal)}")
+                raise RuntimeError(f"返回了 {piece!r}，当前可选块为 {', '.join(legal)}")
+        except (ValueError, KeyError, TypeError) as error:
+            self.send_json(400, {"error": str(error)})
+            return
         except Exception as error:
             traceback.print_exc()
             self.send_json(422, {"error": f"choose_piece 出错：{error}"})
@@ -99,13 +104,18 @@ def main():
     args = argparse.ArgumentParser(description="启动本机俄罗斯方块")
     args.add_argument("--no-browser", action="store_true", help="仅显示网址")
     options = args.parse_args()
-    if type(policy.PREVIEW_COUNT) != int or not 0 <= policy.PREVIEW_COUNT <= 5:
-        raise ValueError("PREVIEW_COUNT 应取 0 到 5 的整数。")
+    for count in (policy.PREVIEW_COUNT, policy.RANDOM_PREVIEW_COUNT):
+        if type(count) != int or not 0 <= count <= 5:
+            raise ValueError("预览数应取 0 到 5 的整数。")
     if type(policy.USE_SEVEN_BAG) != bool:
         raise ValueError("USE_SEVEN_BAG 应为 True 或 False。")
+    k = policy.BAG_K if policy.USE_SEVEN_BAG else 0
+    policy.validate_k("minimax", k)
     template = Path(__file__).with_name("tetris.html").read_text(encoding="utf-8")
     config = json.dumps({
         "preview": policy.PREVIEW_COUNT, "sevenBag": policy.USE_SEVEN_BAG,
+        "randomPreview": policy.RANDOM_PREVIEW_COUNT, "bagK": k, "maxK": policy.MAX_K,
+        "variableBagModes": policy.VARIABLE_BAG_MODES,
         "dealerMode": policy.effective_mode(), "strategies": policy.STRATEGIES,
     })
     marker = '<script type="application/json" id="policy-settings">{}</script>'

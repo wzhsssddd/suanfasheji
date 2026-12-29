@@ -1,4 +1,4 @@
-// 七袋发块器。发牌与测试代码由 AI 辅助编写，玩家搜索直接使用项目中的 search 模块。
+// 发块器。发牌与测试代码由 AI 辅助编写，玩家搜索直接使用项目中的 search 模块。
 #pragma once
 
 #include <string>
@@ -6,18 +6,19 @@
 
 namespace dealer {
 
-enum class Mode { Minimax, Rollout, Exact, Hybrid, Gap };
+enum class Mode { Minimax, Rollout, Exact, Hybrid, Gap, Minimax2, Minimax3, Random };
 // 对照实验只切换发牌员的估值。玩家始终使用同一套完整 MAX 权重。
 enum class Evaluation { Original, MaxMove, MaxBoard };
 
 struct Request {
     rules::Board board{};
-    std::string bag;        // 未发出的候选块，每种至多一个
+    std::string bag;        // 未发出的方块，每份一个字母。K=0 时七种各列一次
     int lines = 0;
     std::string committed;  // 已经发出但尚未锁定的活动块和预览块，按实际顺序
     char held = '-';
     Mode mode = Mode::Hybrid;
     Evaluation evaluation = Evaluation::Original;
+    int bagK = 1;           // 0 无约束，1 标准七袋，2 十四袋
 };
 
 struct Decision {
