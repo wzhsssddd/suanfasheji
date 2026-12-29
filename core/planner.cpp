@@ -108,14 +108,15 @@ int lineCeiling(const State& s, int remaining) {
 // 一次发牌请求内共享 (盘面、累计消行、块) 的 MAX 结果，避免跨局污染。
 class Search {
 public:
-    explicit Search(Evaluation evaluation = Evaluation::Original) : evaluation(evaluation) {}
+    explicit Search(Evaluation evaluation = Evaluation::Original, eval::Weights player = {})
+        : evaluation(evaluation), player(player) {}
     Decision result;
 
     Step play(const State& s, char c) {
         auto [it, fresh] = memo.try_emplace({s.board, s.lines, c});
         if (fresh) {
             ++result.maxCalls;
-            const auto best = search::bestPlacement(s.board, rules::pieceFromChar(c), {s.lines, {}});
+            const auto best = search::bestPlacement(s.board, rules::pieceFromChar(c), {s.lines, {}}, player);
             if (!best.placement) {
                 it->second.next = {s.board, s.lines, true};
             } else {
@@ -372,6 +373,7 @@ public:
 
 private:
     Evaluation evaluation;
+    eval::Weights player;
     std::map<std::tuple<Board, int, char>, Step> memo;
     std::map<Key, State> finals;
 };
@@ -446,7 +448,7 @@ Decision Planner::decide(Request req) {
     std::sort(req.bag.begin(), req.bag.end());
     req.bag.erase(std::unique(req.bag.begin(), req.bag.end()), req.bag.end());
 
-    Search searcher(req.evaluation);
+    Search searcher(req.evaluation, req.mode == Mode::Exact ? req.exactPlayer : eval::Weights{});
     auto& out = searcher.result;
     // 只预测已亮出的块。网页触发 draw 时活动块刚出生，暂存操作由实际状态纠正。
     const State root = searcher.follow({req.board, req.lines}, req.committed);

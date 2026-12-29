@@ -2,7 +2,7 @@
 #pragma once
 
 #include <string>
-#include "rules.h"
+#include "eval.h"
 
 namespace dealer {
 
@@ -19,6 +19,7 @@ struct Request {
     Mode mode = Mode::Hybrid;
     Evaluation evaluation = Evaluation::Original;
     int bagK = 1;           // 0 无约束，1 标准七袋，2 十四袋
+    eval::Weights exactPlayer{}; // 仅 Exact 预测玩家落点时使用，发块方的终盘排序保持不变
 };
 
 struct Decision {

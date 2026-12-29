@@ -124,6 +124,18 @@ python tests/compare_weights.py --followup --games 256 --jobs 6 --output followu
 
 `--games` 指配对开局数，`--jobs` 指模拟并发数。只看成绩时，可使用 `--latency 0`。复测接口需保持零预览、七袋模式，并确保 `dealer.exe` 与源码版本一致。随机发块不参与要求逐块一致的回放。
 
+### 玩家落点复盘
+
+用 [复盘实验](tests/replay_probe.py) 检查改放一次能多消几行。Exact 知道玩家权重，每次改变盘面后重新发块。实验会枚举出局前最多 21 个位置的全部替代落点，再对比四种筛选方式。仅记录结果，不训练权重，不写网页战绩。
+
+```powershell
+python tests/replay_probe.py --out ../tetris_research/replay-demo --games 1 --jobs 1
+```
+
+每局可能耗时数分钟，输出目录请使用新目录。已有记录可用同一条命令加 `--summarize` 重算统计。可用 `--start` 选首袋编号、`--seed` 选抽样种子，`--weights` 按 [eval.h](core/eval.h) 顺序接八个数，最大高度权重保持为零。
+
+`windows.csv` 统计各窗口的初次改进、复验通过率和模拟成本。`adaptive.csv` 在最后 14 块没有通过复验的消行改进时才计入更早 7 块。`decisions.csv` 按开局、位置和筛选方式记录结果，`pairs.csv` 按开局、位置及替代落点排名记录强制下一块的逐项对照。只有一种合法下一块时单列，复验通过率仅在初次能多消行且有多种后续的样本上计算。
+
 <details>
 <summary>原四策略的单袋基准与 64 盘实测数据</summary>
 
